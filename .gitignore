@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.check/
+.tmp/
+.env
+.env.*
+*.log
+Collider-118-source.zip

@@ -1,0 +1,147 @@
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+import { stages } from '../src/elements.ts'
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
+const offline = new URL('../Collider-118.html', import.meta.url).href
+
+async function checkPhone() {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 2,
+  })
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  const phase = name => page.locator('body[data-phase="' + name + '"]').waitFor({ state: 'attached' })
+  await page.goto(offline)
+  await page.locator('#quality').tap()
+  await page.locator('#trigger').tap()
+  await phase('energy')
+  for (const [width, height] of [[320, 568], [568, 320], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height })
+    const problems = await page.evaluate(() => {
+      const failures = []
+      for (const el of document.querySelectorAll('nav button, #trigger, #progress, .dial')) {
+        const r = el.getBoundingClientRect()
+        if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight)
+          failures.push(el.id + ' outside viewport')
+        if (el.matches('button') && !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+          failures.push(el.id + ' blocked')
+      }
+      return failures
+    })
+    assert.deepEqual(problems, [], width + 'x' + height + ' ' + problems.join(', '))
+    if (process.env.CAPTURE) await page.screenshot({ path: '.check/phone-' + width + '.png' })
+    await page.locator('#help').tap()
+    assert.ok(await page.locator('dialog').evaluate(el => el.open && el.scrollWidth <= el.clientWidth))
+    assert.ok(await page.locator('#resume').evaluate(el =>
+      el.getBoundingClientRect().bottom <= el.closest('dialog').getBoundingClientRect().bottom,
+    ), 'Resume button clipped at ' + width + 'x' + height)
+    if (process.env.CAPTURE) await page.screenshot({ path: '.check/help-' + width + '.png' })
+    await page.locator('#resume').tap()
+    await page.locator('dialog').waitFor({ state: 'hidden' })
+  }
+  await page.locator('#trigger').tap()
+  await phase('field')
+  await page.locator('#reset').tap()
+  await phase('energy')
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('Chrome passed mobile touch, rotation, help, resume, lock and restart.')
+}
+
+try {
+  const page = await browser.newPage({ viewport: { width: 936, height: 585 }, hasTouch: true })
+  const errors = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  // Drive the real rendering loop with a deterministic clock in the test page.
+  await page.addInitScript(() => {
+    let now = 0,
+      frame
+    performance.now = () => now
+    window.requestAnimationFrame = (f) => {
+      frame = f
+      return 1
+    }
+    window.step = (dt) => {
+      now += dt
+      frame(now)
+      return document.body.dataset.phase
+    }
+  })
+  await page.goto(offline)
+  const step = async (dt, expected) => {
+    const phase = await page.evaluate((dt) => window.step(dt), dt)
+    if (expected) assert.equal(phase, expected)
+  }
+  const key = async () => page.keyboard.press('Space')
+  const tap = async () => page.locator('#trigger').tap()
+  const click = async (id) => page.locator('#' + id).evaluate((el) => el.click())
+  const capture = async (name) => {
+    if (process.env.CAPTURE) await page.screenshot({ path: '.check/' + name + '.png' })
+  }
+  assert.deepEqual(errors, [])
+  await step(0, 'idle')
+  await tap()
+  await step(800, 'energy')
+  await key()
+  await step(1, 'field')
+  await page.keyboard.press('Enter')
+  await step(360, 'failure')
+  await step(740, 'over')
+  await capture('over')
+  await key()
+  await step(800, 'energy')
+  await click('help')
+  await step(9000, 'energy')
+  await click('resume')
+  await page.waitForTimeout(100)
+  const center = (s, i) => (s.sweep * Math.acos(1 - s.targets[i] / 90)) / Math.PI
+  await step(center(stages[0], 0), 'energy')
+  await key()
+  await key()
+  await step(200, 'rescue')
+  await capture('rescue')
+  await step(2000, 'failure')
+  await click('reset')
+  await click('sound')
+  await click('quality')
+  for (const [i, s] of stages.entries()) {
+    if (i === 2) await page.setViewportSize({ width: 390, height: 844 })
+    if (i === 5) await page.setViewportSize({ width: 1280, height: 720 })
+    await step(800, 'energy')
+    await step(center(s, 0), 'energy')
+    const lock = i >= 2 && i < 5 ? tap : key
+    await lock()
+    await step(center(s, 1), 'field')
+    if (i === 2 || i === 9) await capture('field' + i)
+    await lock()
+    await step(290, 'fusion')
+    await step(750, 'fusion')
+    if (i === 4 || i === 9) await capture('fusion' + i)
+    if (i === 9) await step(1500, 'fusion')
+    await step((i === 9 ? 3300 - 1500 : i === 2 ? 1950 : 1650) - 1040, i === 9 ? 'won' : 'load')
+  }
+  await capture('won')
+  const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('collider118')))
+  assert.equal(stats.bestElement, 10)
+  assert.equal(stats.perfectCount, 21)
+  assert.ok(stats.bestTimeMs > 0)
+  assert.equal(stats.sound, false)
+  assert.equal(stats.high, false)
+  await page.reload()
+  await step(0, 'idle')
+  assert.equal(await page.locator('#best').textContent(), 'Og')
+  assert.deepEqual(errors, [])
+  console.log(
+    'Chrome passed offline launch, touch, keyboard, pause, failure, rescue, all ten fusions and saved records.',
+  )
+  await page.close()
+  await checkPhone()
+} finally {
+  await browser.close()
+}

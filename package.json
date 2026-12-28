@@ -1,0 +1,28 @@
+{
+  "name": "collider-118",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.17.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5118 --strictPort",
+    "mobile": "npm run build && node mobile.mjs",
+    "build": "tsc --noEmit && vite build && node offline.mjs",
+    "preview": "vite preview",
+    "offline": "npm run build",
+    "test:browser": "npm run build && node --experimental-strip-types tests/browser.mjs",
+    "test:unit": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test": "npm run test:unit && npm run test:browser"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.188.0",
+    "playwright-core": "1.59.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}
