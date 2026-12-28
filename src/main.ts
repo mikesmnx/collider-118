@@ -185,7 +185,7 @@ function selectSession(next: Engine) {
     interacted = true
     audio.wake(stats.sound)
     transition()
-  }
+  } else camera.transition(clock)
   draw()
 }
 byId('progress').onclick = ev => {
@@ -242,6 +242,11 @@ byId('sound').onclick = () => {
 byId('help').onclick = () => {
   hud.info(e, stats)
   pause()
+}
+byId('reaction-format').onchange = () => {
+  stats.formulas = (byId('show-formula') as HTMLInputElement).checked
+  savePreference(stats, 'formulas')
+  hud.draw(e, stats, event.decayStep)
 }
 byId('close').onclick = byId('resume').onclick = () => hud.dialog.close()
 hud.dialog.onclose = () => {

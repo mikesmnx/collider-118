@@ -62,6 +62,34 @@ test('Watch preserves the lock view, and restarting during an orbit eases out du
   assert.deepEqual(frame(camera, e), start)
 })
 
+test('exiting Watch eases from the last shot to the live campaign pose', () => {
+  for (const phase of ['idle', 'over', 'won']) {
+    const campaign = new Engine()
+    campaign.phase = phase
+    campaign.advance(8000)
+    const e = campaign.practiceElement(9, stages.length)
+    const camera = new ColliderCamera()
+    const target = new ColliderCamera()
+    camera.aspect = target.aspect = 390 / 844
+    e.watch()
+    e.advance(impactTime(9) / FUSION_RATE)
+    const shot = frame(camera, e)
+    const projection = camera.projectionMatrix.clone()
+    camera.transition(12)
+    camera.update(campaign, 12, false)
+    assert.deepEqual(camera.position, shot)
+    assert.deepEqual(camera.projectionMatrix, projection)
+    camera.update(campaign, 12.275, false)
+    target.update(campaign, 12.6, false)
+    assert.ok(camera.position.length() > shot.length())
+    assert.ok(camera.position.length() < target.position.length())
+    assert.ok(camera.view.offsetY > 0 && camera.view.offsetY < target.view.offsetY)
+    camera.update(campaign, 12.6, false)
+    assert.deepEqual(camera.position, target.position)
+    assert.deepEqual(camera.projectionMatrix, target.projectionMatrix)
+  }
+})
+
 test('reduced motion holds position and projection through locks, impact and decay', () => {
   const e = new Engine().practiceElement(9, stages.length)
   const camera = new ColliderCamera()

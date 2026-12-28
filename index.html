@@ -36,7 +36,7 @@
       <h1>Collider <span>118</span></h1>
       <p class="eyebrow">Nuclear synthesis</p>
     </section>
-    <section id="reaction" hidden><p id="stage"></p><h2 id="formula"></h2><p id="era"></p></section>
+    <section id="reaction" hidden><p id="stage"></p><h2 id="reaction-text"></h2><p id="era"></p></section>
     <div id="notice" role="status">
       <span id="resonance" hidden>Resonance!</span>
       <span id="energy-miss" hidden>Energy missed</span>
@@ -65,7 +65,18 @@
     <p>One miss gives you <strong>one rescue sweep</strong>. Miss both gauges or fail the rescue and you move <strong>two stages back</strong>, stopping at Hydrogen.</p>
     <p>Hit both <b>gold ticks</b> for a double resonance. Each gauge scores once per stage. Select an unlocked element between runs to practice or watch.</p>
     <div id="stats"></div>
-    <p id="fact"></p>
+    <div id="details">
+      <div id="reaction-format" role="radiogroup" aria-labelledby="format-label">
+        <span id="format-label">Reaction display</span>
+        <label><input type="radio" name="format" id="show-text" checked><span>Text</span></label>
+        <label><input type="radio" name="format" id="show-formula"><span>Formula</span></label>
+      </div>
+      <p id="fact">
+        <span id="fact-text"></span>
+        <span id="fact-formula"></span>
+        <span>Gauge values are illustrative.</span>
+      </p>
+    </div>
     <button id="resume">Back to game</button>
   </dialog>
   <script type="module" src="/src/main.ts"></script>

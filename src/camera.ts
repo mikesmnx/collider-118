@@ -23,23 +23,29 @@ const rest = { yaw: 0, elevation: 0, push: 0, center: 0 }
 export class ColliderCamera extends PerspectiveCamera {
   private pose = { ...rest }
   private from = { ...rest }
+  private returnStart = -Infinity
 
   constructor() {
     super(42, 1, 0.1, 60)
   }
 
-  // A replay can start from either gauge, and Restart can cut a shot short.
-  transition() {
+  // Exiting practice resumes an existing phase, so its age can't time the glide.
+  transition(returnStart = -Infinity) {
     Object.assign(this.from, this.pose)
+    this.returnStart = returnStart
   }
 
   update(e: Engine, time: number, reducedMotion: boolean) {
     const pose = this.pose
     Object.assign(pose, rest)
     if (!reducedMotion) {
-      if (e.phase === 'idle') {
-        pose.yaw = 0.045 * Math.sin(time * 0.39)
-        pose.elevation = 0.027 * Math.sin(time * 0.48)
+      if (e.phase === 'idle' || e.final) {
+        const progress = smooth((time - this.returnStart) / 0.55)
+        this.release(progress)
+        if (e.phase === 'idle') {
+          pose.yaw += progress * 0.045 * Math.sin(time * 0.39)
+          pose.elevation += progress * 0.027 * Math.sin(time * 0.48)
+        }
       } else if (e.phase === 'load' || e.phase === 'failure') {
         this.release(smooth(e.age / 400))
       } else if (e.phase === 'field' || e.phase === 'rescue') {

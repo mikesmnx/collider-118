@@ -1,4 +1,5 @@
-const defaults = { bestElement: 0, bestTimeMs: 0, perfectCount: 0, sound: true, high: true }
+const defaults = { bestElement: 0, bestTimeMs: 0, perfectCount: 0, sound: true, high: true, formulas: false }
+const preferences = ['sound', 'high', 'formulas'] as const
 export type Stats = typeof defaults
 const key = 'collider118'
 
@@ -18,7 +19,7 @@ export function readStats(): Stats {
     /* A damaged save or blocked storage should not prevent play. */
   }
   try {
-    for (const field of ['sound', 'high'] as const) {
+    for (const field of preferences) {
       const value = localStorage.getItem(key + '.' + field)
       if (value === 'true' || value === 'false') values[field] = value === 'true'
     }
@@ -27,7 +28,7 @@ export function readStats(): Stats {
 }
 
 // A settings change must never write an old tab's records or other preference.
-export function savePreference(stats: Stats, field: 'sound' | 'high') {
+export function savePreference(stats: Stats, field: typeof preferences[number]) {
   try {
     localStorage.setItem(key + '.' + field, String(stats[field]))
   } catch {}
@@ -40,6 +41,8 @@ export function saveRecords(stats: Stats, resonance = false) {
     stats.bestTimeMs = latest.bestTimeMs
   stats.perfectCount = Math.max(stats.perfectCount, latest.perfectCount) + (resonance ? 1 : 0)
   try {
-    localStorage.setItem(key, JSON.stringify({ ...stats, sound: latest.sound, high: latest.high }))
+    const { bestElement, bestTimeMs, perfectCount } = stats
+    const { sound, high } = latest
+    localStorage.setItem(key, JSON.stringify({ bestElement, bestTimeMs, perfectCount, sound, high }))
   } catch {}
 }

@@ -85,6 +85,8 @@ export class Hud {
   }
   prefs(stats: Stats) {
     const { sound, high } = stats
+    const format = byId(stats.formulas ? 'show-formula' : 'show-text') as HTMLInputElement
+    format.checked = true
     byId('sound').innerHTML =
       '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="' +
       (sound ? 'M16 8q4 4 0 8m3-11q7 7 0 14' : 'M16 9l6 6m0-6l-6 6') +
@@ -100,13 +102,14 @@ export class Hud {
       row('Best element', element(s.bestElement)) +
       row('Fastest <span class="symbol">Og</span>', s.bestTimeMs ? time(s.bestTimeMs) : '—') +
       row('Resonances', s.perfectCount)
-    byId('fact').textContent = e.data.name + ' · ' + e.data.fact + ' Gauge values are illustrative.'
+    byId('fact-text').textContent = e.data.name + ' · ' + e.data.fact
+    byId('fact-formula').textContent = e.data.name + ' · ' + e.data.equation
     this.dialog.showModal()
   }
   draw(e: Engine, s: Stats, decayStep: number) {
     const daughter = e.phase === 'fusion' && decayProducts[decayStep - 1]
     const approaching = e.phase === 'fusion' && e.sceneAge < impactTime(e.stage)
-    const key = [e.phase, e.stage, approaching, decayStep, e.practice, s.bestElement].join('/')
+    const key = [e.phase, e.stage, approaching, decayStep, e.practice, s.bestElement, s.formulas].join('/')
     if (this.last !== key) {
       this.last = key
       const p = e.phase,
@@ -125,8 +128,7 @@ export class Hud {
       byId('best').textContent = element(s.bestElement)
       const position = e.practice ? 'Practice' : (e.stage + 1).toString().padStart(2, '0') + ' / 10'
       byId('stage').textContent = position + '   ·   ' + e.data.name
-      byId('formula').textContent = e.data.reaction
-      byId('formula').classList.toggle('long', e.data.reaction.length > 23)
+      byId('reaction-text').textContent = s.formulas ? e.data.equation : e.data.reaction
       const era = byId('era')
       era.classList.toggle('decay', !!daughter)
       era.textContent = daughter
