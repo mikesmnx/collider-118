@@ -4,6 +4,8 @@ A one-button timing game built with strict TypeScript, Vite, Three.js, GLSL, SVG
 
 ## Play
 
+**[Play Collider 118 online](https://collider-118.summonsense.com/)**
+
 Download [Collider-118.html](./Collider-118.html) and open the saved file in a WebGL 2 browser, or use the local servers below. The standalone game works offline.
 
 Start with Space, Enter or the Start button. Lock the left needle in green, then do the same on the right. Gold center hits count as resonances. Hit both gold ticks without a rescue on the same attempt for a double resonance. Your run score counts each stage and gauge once, up to 20. The lifetime total in Help includes repeat hits. The question mark opens instructions and records, and pauses the game.
@@ -54,6 +56,11 @@ The phone preview serves only the standalone game on port 5119 to devices on the
 | `npm run preview` | Previews the latest `dist/` build locally. |
 
 Track tasks and playtest findings in [GitHub Issues](https://github.com/mikesmnx/collider-118/issues). Reference the issue number in related commits. Run `npm test` before committing and include the rebuilt `Collider-118.html` with game changes. Keep `dist/`, local captures and dependencies out of Git.
+
+## Publishing
+
+The [production workflow](.github/workflows/deploy.yml) tests and deploys pushes to `main`.
+See [deployment and rollback](deploy/README.md) for the release checks and server setup.
 
 ## Tuning
 

@@ -6,3 +6,8 @@ dist/
 .env.*
 *.log
 Collider-118-source.zip
+/site.tar
+__pycache__/
+*.pem
+*.key
+deploy.pub

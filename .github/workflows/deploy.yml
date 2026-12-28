@@ -1,0 +1,74 @@
+name: Deploy Collider 118
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collider-118-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://collider-118.summonsense.com/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run unit tests, build and play through the game in Chrome
+        run: npm test
+      - name: Package only the static website
+        working-directory: dist
+        run: tar -cf ../site.tar -- *
+      - name: Check release validation and rotation
+        run: python3 deploy/test_publish.py
+      - name: Prevent an old run from replacing a newer release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Publish over SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          HOST_KEY: ${{ secrets.HOST_KEY }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_KEY:?Missing deployment key}" "${DEPLOY_HOST:?Missing SSH host}"
+          : "${DEPLOY_USER:?Missing SSH user}" "${HOST_KEY:?Missing pinned host key}"
+          keys=$(mktemp -d)
+          trap 'rm -f "$keys/id" "$keys/hosts"; rmdir "$keys"' EXIT
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$keys/id"
+          unset DEPLOY_KEY
+          printf '%s %s\n' "$DEPLOY_HOST" "$HOST_KEY" > "$keys/hosts"
+          unset HOST_KEY
+          checksum=$(sha256sum site.tar | cut -d' ' -f1)
+          ssh -T -i "$keys/id" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$keys/hosts" \
+            -o ConnectTimeout=15 -l "$DEPLOY_USER" -- "$DEPLOY_HOST" \
+            "publish $GITHUB_SHA $checksum" < site.tar
+      - name: Verify every live file over HTTPS
+        run: |
+          set -euo pipefail
+          url=https://collider-118.summonsense.com
+          cd dist
+          for file in *.* assets/*; do
+            path=$file
+            if [[ $file == index.html ]]; then path=""; fi
+            curl -fsS --retry 3 "$url/$path" | cmp - "$file"
+          done
