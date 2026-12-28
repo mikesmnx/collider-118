@@ -151,10 +151,13 @@ export class Chamber {
     lights.build(scene, new T.MeshBasicMaterial({toneMapped: false}))
   }
 
-  update(event: EventLight) {
+  update(event: EventLight, doubleResonance: boolean) {
     this.metal.uniforms.tint.value.copy(event.tint)
     this.metal.uniforms.flux.value = event.intensity
     this.metal.uniforms.flash.value = event.flash
+    // Let the reflection reach the nearest flanges with the first sensor hits.
+    const radius = event.post > 0 && event.post < 850 ? event.post * 0.015 : 0
+    this.metal.uniforms.wave.value.set(radius, doubleResonance ? 1 : 0)
     if (!this.energized && event.post < 0) return
     this.energized = event.post >= 0
     for (const hit of this.hits) {

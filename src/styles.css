@@ -405,9 +405,6 @@ h1 span {
   color: var(--accent);
   background: #271a20;
 }
-[data-phase='fusion'] #trigger {
-  color: var(--green);
-}
 [data-phase='rescue'] #trigger {
   color: #311906;
   box-shadow: 0 .17em 0 #976022;
@@ -459,9 +456,6 @@ h1 span {
 [data-phase='rescue'] #notice {
   color: #ffb023;
   animation: pulse 0.55s infinite alternate;
-}
-[data-phase='fusion'] #notice {
-  color: #5bffab;
 }
 @keyframes pulse {
   to {
@@ -820,4 +814,48 @@ dialog b {
     grid-area: 4 / 2;
     justify-self: center;
   }
+}
+
+/* Make room for the expanding tracks until the next sweep. */
+[data-phase='fusion'] #deck {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-phase='fusion'] #notice {
+  top: 81%;
+  background: none;
+  font-size: clamp(11px, min(3.55vw, 2.75vh), 28px);
+  color: var(--green);
+  line-height: 1.5;
+}
+[data-phase='fusion'] #resonance {
+  background: none;
+  font-size: .75em;
+  letter-spacing: .22em;
+  line-height: 2.2;
+}
+[data-phase='fusion'] #instruction::before,
+[data-phase='fusion'] #instruction::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: min(8vw, 5em);
+  height: 1px;
+  margin: 0 .85em;
+  background: linear-gradient(90deg, transparent, currentColor);
+}
+[data-phase='fusion'] #instruction::after {
+  transform: scaleX(-1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #deck {
+    transition: opacity .2s ease-out;
+  }
+  [data-phase='fusion'] #notice {
+    animation: caption .38s ease-out;
+  }
+}
+@keyframes caption {
+  from, 35% { opacity: 0; }
+  to { opacity: 1; }
 }

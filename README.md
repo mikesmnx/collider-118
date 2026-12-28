@@ -18,6 +18,8 @@ Each successful synthesis unlocks its tile in the element bar. On the start, ret
 
 The angled cutaway draws on the [layered CMS detector](https://cms.cern/about/detector) and [ATLAS magnet system](https://atlas.cern/discover/detector/magnet-system/). In the spirit of [ATLAS event displays](https://atlas.cern/Updates/Briefing/Tri-Boson-Production), charged tracks curl in opposite directions and straight photon and neutron paths end in amber and blue sensor clusters. A sampled cloud around the nucleus borrows the lobes and nodal planes of [orbital density plots](https://www.chm.davidson.edu/vce/AtomicOrbitals/AtomicOrbitals-Visualization.html). The geometry, particles and lighting are generated locally. The event displays are illustrative.
 
+During fusion, the gauges fade out as the camera moves in for contact, arcs around the expanding tracks and returns to the playing view. A pulse of light travels across the detector. A second gold pulse marks a double resonance. Select an unlocked element and choose Watch to replay its camera move.
+
 The reduced-motion preference keeps the camera still. On slower devices the game can reduce the 3D resolution between sweeps while keeping the gauges at screen resolution. The graphics button switches between High and Low detail.
 
 ## Develop
@@ -46,7 +48,7 @@ The phone preview serves only the standalone game on port 5119 to devices on the
 | Command | Result |
 | --- | --- |
 | `npm test` | Runs engine tests, builds the game and runs the Chrome checks. |
-| `npm run test:unit` | Checks timing boundaries, rescue outcomes, victory and replay. |
+| `npm run test:unit` | Checks timing boundaries, rescue outcomes, victory, replay, reaction effects and camera framing. |
 | `npm run build` or `npm run offline` | Type-checks and rebuilds both `dist/` and `Collider-118.html`. |
 | `npm run test:browser` | Builds and checks all stages, retries, gauge targets, records across two tabs, touch controls and phone rotation in Chrome. |
 | `npm run preview` | Previews the latest `dist/` build locally. |

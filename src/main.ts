@@ -1,9 +1,10 @@
 import * as T from 'three'
 import './styles.css'
 import { Engine } from './engine'
+import { ColliderCamera } from './camera'
 import { Chamber } from './chamber'
 import { Particles } from './particles'
-import { EventLight, smooth } from './event'
+import { EventLight } from './event'
 import { Effects } from './shaders/effects'
 import { Hud, byId } from './hud'
 import { readStats, savePreference, saveRecords } from './stats'
@@ -15,7 +16,7 @@ const campaign = new Engine(),
   audio = new AudioRig()
 let e = campaign
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(42, 1, 0.1, 60)
+  camera = new ColliderCamera()
 const canvas = byId('reactor') as HTMLCanvasElement
 const context = canvas.getContext('webgl2', {
   alpha: false,
@@ -45,21 +46,14 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let renderScale = 1,
   frameCount = 0,
   measuredMs = 0
-let distance = 12,
-  lockedAt = -Infinity,
-  releasePush = 0,
-  parallax = 1,
-  clock = 0,
+let clock = 0,
   stamp = performance.now(),
   paused = false,
   interacted = false
 function resize() {
   const w = innerWidth,
-    h = innerHeight,
-    a = w / h
-  camera.aspect = a
-  distance = Math.max(11.6, 8.6 / a)
-  camera.setViewOffset(w, h, 0, h * (a <= 0.75 ? 0.062 : 0.026), w, h)
+    h = innerHeight
+  camera.aspect = w / h
   const ratio = stats.high
     ? Math.min(devicePixelRatio, 1.8, Math.sqrt(3000000 / (w * h)))
     : Math.min(1, Math.sqrt(850000 / (w * h)))
@@ -68,13 +62,8 @@ function resize() {
   effects.resize(renderer.domElement.height, stats.high)
   chamber.extra.visible = particles.high = stats.high
 }
-function cameraPush() {
-  if (e.phase === 'failure' || e.phase === 'load') return releasePush * (1 - smooth(e.age / 400))
-  if (e.final || e.phase === 'idle' || e.phase === 'energy') return 0
-  return smooth((clock - lockedAt) / 0.35) * (1 - smooth(event.post / 880))
-}
 function transition() {
-  if (e.phase === 'field') lockedAt = clock
+  camera.transition()
   if (stats.sound) audio.transition(e)
   if (!e.practice && e.phase === 'fusion') {
     stats.bestElement = Math.max(stats.bestElement, e.reached)
@@ -87,7 +76,6 @@ function tick(now: number) {
   const dt = Math.max(0, now - stamp)
   stamp = Math.max(now, stamp)
   if (paused) return
-  parallax *= e.phase === 'idle' ? 1 : Math.exp(-dt / 170)
   const p = e.phase
   clock += e.advance(dt) / 1000
   if (p !== e.phase) transition()
@@ -96,18 +84,12 @@ function draw() {
   const lastDecay = event.decayStep
   event.update(e, clock)
   if (stats.sound && event.decayStep > lastDecay) audio.decayClick()
-  chamber.update(event)
+  camera.update(e, clock, reducedMotion.matches)
+  chamber.update(event, e.doubleResonance)
   particles.update(e, clock, event)
+  // Keep the flash in front of the nucleus as the viewing angle changes.
+  particles.flash.position.copy(camera.position).setLength(1.25)
   effects.update(e, clock, event, particles.flares)
-  const sway = reducedMotion.matches ? 0 : parallax
-  const yaw = 0.54 + sway * 0.045 * Math.sin(clock * 0.39)
-  const elevation = 0.32 + sway * 0.027 * Math.sin(clock * 0.48)
-  const push = cameraPush()
-  if (e.phase !== 'failure' && e.phase !== 'load') releasePush = push
-  const recoil = event.post < 0 ? 0 : Math.sin(event.post / 58) * Math.exp(-event.post / 127)
-  const d = distance * (reducedMotion.matches ? 1 : 1 - 0.085 * push + 0.044 * recoil)
-  camera.position.setFromSphericalCoords(d, Math.PI / 2 - elevation, yaw)
-  camera.lookAt(0, 0, 0)
   renderer.render(scene, camera)
   hud.draw(e, stats, event.decayStep)
   if (stats.sound) audio.update(e)
@@ -199,9 +181,6 @@ function selectSession(next: Engine) {
   audio.clearEffects()
   e = next
   stamp = performance.now()
-  lockedAt = -Infinity
-  releasePush = 0
-  parallax = e.phase === 'idle' ? 1 : 0
   if (e.practice) {
     interacted = true
     audio.wake(stats.sound)
@@ -229,7 +208,6 @@ byId('watch').onclick = () => {
   e.watch()
   if (p === e.phase) return
   audio.clearEffects()
-  lockedAt = clock
   transition()
   draw()
 }

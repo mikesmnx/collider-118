@@ -11,10 +11,15 @@ async function checkDeck(page, instruction, perfect = false) {
     const prompt = rect('#instruction'), hub = rect('.hub'), hint = rect('#hint')
     const resonance = rect('#resonance')
     const warning = rect('#energy-miss')
+    const fusion = document.body.dataset.phase === 'fusion'
+    const clear = fusion
+      ? prompt.top > 0.7 * innerHeight && prompt.bottom <= innerHeight &&
+        prompt.left >= 0 && prompt.right <= innerWidth
+      : prompt.bottom + 4 <= hub.top
     return {
       viewport: innerWidth + '×' + innerHeight,
       instruction: document.querySelector('#instruction').textContent,
-      promptVisible: prompt.height > 0 && prompt.top > 0 && prompt.bottom + 4 <= hub.top,
+      promptVisible: prompt.height > 0 && prompt.top > 0 && clear,
       hintVisible: hint.height > 0 && hint.top > hub.bottom && hint.bottom <= innerHeight,
       resonance: resonance.height > 0 && resonance.bottom <= prompt.top + 1,
       phase: document.body.dataset.phase,
@@ -360,9 +365,21 @@ try {
   }
   await step(300, 'fusion')
   assert.equal(await page.innerText('#resonance'), 'DOUBLE RESONANCE')
-  await step(3000, 'won')
+  await step(1200, 'fusion')
+  const deckOpacity = () => page.locator('#deck').evaluate(async el => {
+    await Promise.all(el.getAnimations().map(a => a.finished))
+    return getComputedStyle(el).opacity
+  })
+  assert.equal(await deckOpacity(), '0')
+  for (const [width, height] of [[320, 568], [568, 320], [768, 1024], [1280, 720]]) {
+    await page.setViewportSize({ width, height })
+    await checkDeck(page, 'Californium synthesized', true)
+    await capture('cinema-' + width)
+  }
+  await step(1800, 'won')
   await key()
   await step(800, 'energy')
+  assert.equal(await deckOpacity(), '1')
   assert.match(await page.textContent('#stage'), /Californium/)
   await page.keyboard.press('Escape')
   await step(0, 'won')

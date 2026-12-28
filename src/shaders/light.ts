@@ -70,7 +70,10 @@ export function nuclearMaterial() {
 
 export function casing() {
   return new T.ShaderMaterial({
-    uniforms: { flux: { value: 0 }, flash: { value: 0 }, tint: { value: new T.Color() } },
+    uniforms: {
+      flux: { value: 0 }, flash: { value: 0 }, tint: { value: new T.Color() },
+      wave: { value: new T.Vector2() },
+    },
     vertexShader: `
       varying vec3 P,N,C;
       void main(){
@@ -82,6 +85,7 @@ export function casing() {
     fragmentShader: `
       varying vec3 P,N,C;
       uniform float flux,flash;
+      uniform vec2 wave;
       uniform vec3 tint;
       void main(){
         vec3 n=normalize(N),v=normalize(cameraPosition-P),r=reflect(-v,n);
@@ -103,6 +107,15 @@ export function casing() {
         float beam=falloff*(.18+facing*1.6+pow(max(0.,dot(r,normalize(source))),12.)*3.);
         float bounce=flash*(.42+.9*core)*7./(1.+dot(P,P));
         col+=tint*(metal+.046)*(flux*beam+bounce);
+        // A spherical front follows the actual shape of the instrument.
+        // A second reflection in gold marks two perfect locks.
+        if(wave.x>0.){
+          float behind=wave.x-length(P);
+          float band=1.-smoothstep(0.,.75,abs(behind));
+          float echo=wave.y*(1.-smoothstep(0.,.46,abs(behind-1.42)));
+          vec3 lightWave=tint*band+vec3(1.,.57,.09)*echo;
+          col+=lightWave*(metal+.045)*(.45+core+rim)*(1.-smoothstep(5.,10.,wave.x))*2.4;
+        }
         col+=max(C-.39,vec3(0.))*.44;
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>

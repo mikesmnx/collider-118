@@ -63,7 +63,6 @@ export class Particles {
     scene.add(this.root)
     this.root.add(this.balls, this.halo, this.flash, ...this.flares)
     this.balls.frustumCulled = false
-    this.flash.position.set(0.65, 0.39, 1)
     this.balls.setColorAt(0, proton)
     for (const ion of [1, 2, 3, 4, 6, 8, 12, 16, 28, 48, 52, 56, 138, 197, 208, 238, 248, 249, 294])
       cluster(ion)
@@ -123,7 +122,7 @@ export class Particles {
     this.halo.material.uniforms.power.value = idle ? 1.28 : made ? 1.26 : 0.16
     this.root.position.y = idle ? 0.037 * Math.sin(t * 1.35) : 0
     this.flash.material.uniforms.tint.value.copy(event.tint).lerp(white, 0.51)
-    this.flash.material.uniforms.power.value = made ? (sparkle ? 2.5 : 2) * event.flash
+    this.flash.material.uniforms.power.value = made ? (sparkle ? 1.65 : 1.35) * event.flash ** 1.6
       : fail ? 0.6 * (1 - burst) ** 4 : 0
     if (triple && fusion && !made) {
       const firstContact = Math.exp(-(((ms - berylliumTime) / 55) ** 2))
