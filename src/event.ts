@@ -21,6 +21,11 @@ export const deposits = [
   return { column, row, end, neutron, arrival }
 })
 
+export const decayProducts = [
+  { ion: [116, 290], label: '²⁹⁰Lv' },
+  { ion: [114, 286], label: '²⁸⁶Fl' },
+  { ion: [112, 282], label: '²⁸²Cn' },
+] as const
 export const decayStart = 1320
 export const decayInterval = 365
 const white = new T.Color(0xffffff)
@@ -38,7 +43,7 @@ export class EventLight {
     this.post = p === 'fusion' ? e.sceneAge - impactTime(e.stage) : -1
     this.compression = p === 'fusion' && e.stage === 5 && this.post < 0 ? smooth(e.sceneAge / impactTime(e.stage)) : 0
     const age = this.post - decayStart
-    this.decayStep = e.stage === 9 && age >= 0 ? Math.min(3, 1 + Math.floor(age / decayInterval)) : 0
+    this.decayStep = e.stage === 9 && age >= 0 ? Math.min(decayProducts.length, 1 + Math.floor(age / decayInterval)) : 0
     const sinceEmission = age - (this.decayStep - 1) * decayInterval
     const decay = this.decayStep ? Math.exp(-sinceEmission / 93) : 0
     this.flash = this.post < 0 ? 0 : Math.exp(-this.post / 185) + 0.68 * decay

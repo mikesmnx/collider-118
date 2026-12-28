@@ -129,6 +129,13 @@ try {
   const key = async () => page.keyboard.press('Space')
   const tap = async () => page.locator('#trigger').tap()
   const click = async (id) => page.locator('#' + id).evaluate((el) => el.click())
+  const resume = async () => {
+    // The dialog's close handler resumes the game on a later browser task.
+    await page.evaluate(() => new Promise(resolve => {
+      document.querySelector('dialog').addEventListener('close', () => resolve(), { once: true })
+      document.getElementById('resume').click()
+    }))
+  }
   const capture = async (name) => {
     if (!process.env.CAPTURE) return
     // Resizing the drawing buffer clears it. Redraw without moving the test clock.
@@ -198,11 +205,7 @@ try {
   await step(800, 'energy')
   await click('help')
   await step(9000, 'energy')
-  // The dialog's close handler resumes the game on a later browser task.
-  await page.evaluate(() => new Promise(resolve => {
-    document.querySelector('dialog').addEventListener('close', () => resolve(), { once: true })
-    document.getElementById('resume').click()
-  }))
+  await resume()
   await step(center(stages[0], 0), 'energy')
   await key()
   await checkDeck(page, 'Lock confinement', true)
@@ -272,11 +275,51 @@ try {
     await checkDeck(page, s.name + ' synthesized')
     await step(700, 'fusion')
     if (i === 2 || i === 4 || i === 9) await capture('fusion' + i)
-    const decay = i === 9 ? 2360 : 0
-    if (decay) await step(decay, 'fusion')
-    await step(fusionDuration(i) - impact - 700 - decay, i === 9 ? 'won' : 'load')
+    if (i !== 9) {
+      await step(fusionDuration(i) - impact - 700, 'load')
+      continue
+    }
+
+    // Only the three decay clicks should start oscillators during the finale.
+    await click('sound')
+    await page.evaluate(() => {
+      const start = OscillatorNode.prototype.start
+      window.clicks = 0
+      OscillatorNode.prototype.start = function (...args) {
+        window.clicks++
+        return start.apply(this, args)
+      }
+    })
+    for (const [j, daughter] of ['²⁹⁰Lv', '²⁸⁶Fl', '²⁸²Cn'].entries()) {
+      await step(j === 0 ? 1939 : 729, 'fusion')
+      assert.equal(await page.evaluate(() => window.clicks), j)
+      await step(1, 'fusion')
+      const subtitle = 'α DECAY ' + (j + 1) + '/3 · ' + daughter
+      assert.equal(await page.innerText('#era'), subtitle)
+      if (j === 0) {
+        await click('help')
+        await step(5000, 'fusion')
+        await resume()
+      }
+      await step(0, 'fusion')
+      assert.equal(await page.innerText('#era'), subtitle)
+      assert.equal(await page.evaluate(() => window.clicks), j + 1)
+    }
+    await step(780, 'won')
+    assert.equal(await page.evaluate(() => window.clicks), 3)
+    assert.equal(await page.textContent('#era'), s.era)
+    await click('sound')
   }
   await capture('won')
+  const summary = await page.locator('#summary strong').allInnerTexts()
+  assert.deepEqual(summary.slice(0, 2), ['Og', 'Og'])
+  assert.match(summary[2], /^\d+\.\d{2} s$/)
+  await click('help')
+  const records = await page.locator('#stats strong').allInnerTexts()
+  assert.equal(records[0], 'Og')
+  assert.equal(records[1], summary[2])
+  assert.equal(await page.innerText('#stats .symbol'), 'Og')
+  await resume()
   assert.equal(await page.textContent('#retry-stage'), '')
   const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('collider118')))
   assert.equal(stats.bestElement, 10)

@@ -92,7 +92,9 @@ function tick(now: number) {
   if (p !== e.phase) transition()
 }
 function draw() {
+  const lastDecay = event.decayStep
   event.update(e, clock)
+  if (stats.sound && event.decayStep > lastDecay) audio.decayClick()
   chamber.update(event)
   particles.update(e, clock, event)
   effects.update(e, clock, event, particles.flares)
@@ -106,7 +108,7 @@ function draw() {
   camera.position.setFromSphericalCoords(d, Math.PI / 2 - elevation, yaw)
   camera.lookAt(0, 0, 0)
   renderer.render(scene, camera)
-  hud.draw(e, stats)
+  hud.draw(e, stats, event.decayStep)
   if (stats.sound) audio.update(e)
 }
 // If sustained GPU load threatens the short late-stage windows, reduce
@@ -152,7 +154,7 @@ function press(restart = false) {
     if (stats.sound) audio.lock(perfect)
   }
   if (restart || p !== e.phase) transition()
-  hud.draw(e, stats)
+  hud.draw(e, stats, event.decayStep)
 }
 function pause() {
   const next = document.hidden || hud.dialog.open

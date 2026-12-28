@@ -54,6 +54,9 @@ export class AudioRig {
     osc.start(t)
     osc.stop(t + duration + 0.01)
   }
+  decayClick() {
+    this.note(3400, 620, 0.38, 0.055, 0, 'triangle')
+  }
   lock(perfect: boolean) {
     this.note(295, 48, 0.48, 0.15, 0, 'triangle')
     this.note(3100, 1090, 0.087, 0.07)

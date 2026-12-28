@@ -1,6 +1,6 @@
 import { stages } from './elements'
 import { hitWindow, pulse, type Engine, type Index } from './engine'
-import { impactTime } from './event'
+import { decayProducts, impactTime } from './event'
 import type { Stats } from './stats'
 export const byId = (id: string) => document.getElementById(id)!
 const rad = Math.PI / 180
@@ -98,14 +98,15 @@ export class Hud {
   info(e: Engine, s: Stats) {
     byId('stats').innerHTML =
       row('Best element', element(s.bestElement)) +
-      row('Fastest Og', s.bestTimeMs ? time(s.bestTimeMs) : '—') +
+      row('Fastest <span class="symbol">Og</span>', s.bestTimeMs ? time(s.bestTimeMs) : '—') +
       row('Resonances', s.perfectCount)
     byId('fact').textContent = e.data.name + ' · ' + e.data.fact + ' Gauge values are illustrative.'
     this.dialog.showModal()
   }
-  draw(e: Engine, s: Stats) {
+  draw(e: Engine, s: Stats, decayStep: number) {
+    const daughter = e.phase === 'fusion' && decayProducts[decayStep - 1]
     const approaching = e.phase === 'fusion' && e.sceneAge < impactTime(e.stage)
-    const key = e.phase + e.stage + approaching
+    const key = e.phase + e.stage + approaching + decayStep
     if (this.last !== key) {
       this.last = key
       const p = e.phase,
@@ -118,7 +119,11 @@ export class Hud {
       byId('stage').textContent = (e.stage + 1).toString().padStart(2, '0') + ' / 10   ·   ' + e.data.name
       byId('formula').textContent = e.data.reaction
       byId('formula').classList.toggle('long', e.data.reaction.length > 23)
-      byId('era').textContent = e.data.era
+      const era = byId('era')
+      era.classList.toggle('decay', !!daughter)
+      era.textContent = daughter
+        ? `α DECAY ${decayStep}/${decayProducts.length} · ${daughter.label}`
+        : e.data.era
       Array.from(byId('progress').children).forEach((el, i) => {
         el.className = i < e.reached ? 'complete' : i === e.stage ? 'current' : ''
       })

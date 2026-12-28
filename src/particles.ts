@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { clamp as sat, smooth, tau, seed, impactTime, decayStart, decayInterval, type EventLight } from './event.ts'
+import { clamp as sat, smooth, tau, seed, impactTime, decayStart, decayInterval, decayProducts, type EventLight } from './event.ts'
 import { glow, nuclearMaterial } from './shaders/light.ts'
 import type { Ion } from './elements'
 import type { Engine } from './engine'
@@ -42,6 +42,14 @@ function cluster(n: number) {
   }
   return cache.get(n)!
 }
+function inputSize(mass: number, index: number, stage: number) {
+  // Cancel the cube-root packing factor in atom() for the two Og reactants.
+  if (stage === 9) return 0.82 * Math.cbrt(mass / 249)
+  if (mass === 0) return 0.125
+  if (mass === 1) return index === 1 ? 0.19 : 0.47
+  return mass > 40 ? 0.78 : 0.61
+}
+
 export class Particles {
   root = new T.Group()
   dense = new T.SphereGeometry(1, 36, 24)
@@ -125,7 +133,7 @@ export class Particles {
     if (idle) {
       this.atom([8, 16], origin, 0.86, t * 0.31)
     } else if (made || e.phase === 'won') {
-      const product: Ion = decayStep ? [118 - 2 * decayStep, 294 - 4 * decayStep] : e.data.product
+      const product = decayStep ? decayProducts[decayStep - 1].ion : e.data.product
       this.atom(
         product,
         origin,
@@ -149,20 +157,23 @@ export class Particles {
         const size = 0.52 - 0.2 * capture
         this.atom([4, 8], vec.set(0, 0.23, 0), size, t * 5, 0, 0.12 * Math.sin(t * 54))
       }
+      // Keep Ca outside Cf as the pair spirals inward. Compress both equally
+      // just before contact instead of sending both centres through the origin.
+      const finale = stage === 9 && fusion
+      const orbit = finale ? smooth(ms / impact) : 0
+      const compression = finale ? 1 - 0.38 * smooth((ms / impact - 0.78) / 0.22) : 1
       e.data.inputs.forEach((ion, i) => {
         if (be && i < 2) return
         const a = triple ? Math.PI / 6 + (i * tau) / 3 : Math.PI - i * Math.PI
-        let r = heavy || stage === 9 ? (i === 0 ? 0.32 : 1.75) : triple ? 1.31 : 1.15
+        let r = heavy ? (i === 0 ? 0.32 : 1.75) : triple ? 1.31 : 1.15
+        if (stage === 9) r = i === 0 ? 0.44 : 1.5
         r += loading * 1.25
         const approach = i < 2 ? pairing : capture
         if (triple && fusion) r -= approach * (i < 2 ? 0.85 : 0.73)
+        else if (finale) r *= (1 - 0.20 * orbit) * compression
         else if (fusion) r *= 1 - smooth(ms / impact)
         if (fail) r = r * (1 - smooth(ms / 310)) + (shatter ? 0 : 0.32 + burst * 4)
-        const angle =
-          stage === 9 && i === 1 && fusion
-            ? a + tau * smooth(ms / impact)
-            : a + (stage === 0 && fusion ? ms * 0.006 : 0)
-        if (stage === 9 && i === 1 && fusion) r += 0.76 * Math.sin((ms / impact) * Math.PI)
+        const angle = a + tau * orbit + (stage === 0 && fusion ? ms * 0.006 : 0)
         const jitter = power ** 2 * 0.021 * (1 - approach)
         const pos = this.flares[i].position
         pos.set(
@@ -170,16 +181,7 @@ export class Particles {
           r * Math.sin(angle) + jitter * Math.cos(t * 109 + i) + (quench ? (i ? 1 : -1) * ms * 0.002 : 0),
           0,
         )
-        const size =
-          ion[1] === 0
-            ? 0.125
-            : ion[1] === 1 && i === 1
-              ? 0.19
-              : ion[1] === 1
-                ? 0.47
-                : ion[1] > 40
-                  ? 0.78
-                  : 0.61
+        const size = inputSize(ion[1], i, stage) * compression
         this.atom(
           ion,
           pos,
@@ -210,7 +212,7 @@ export class Particles {
       }
     }
     if (made && stage === 4) {
-      this.atom([2, 4], vec.set(0.55, 0.8, 0.12).multiplyScalar(0.6 + burst * 11), 0.31, t * 3)
+      this.atom([2, 4], vec.set(0.76, 0.61, 0.12).multiplyScalar(0.6 + burst * 4.5), 0.31, t * 3)
     }
     this.balls.instanceMatrix.needsUpdate = this.balls.instanceColor!.needsUpdate = true
   }

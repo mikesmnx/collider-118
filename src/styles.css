@@ -234,6 +234,13 @@ h1 span {
   color: #c3d6e9;
   letter-spacing: 0.09em;
 }
+#era.decay {
+  text-transform: none;
+  color: #a4e8ff;
+  font-size: clamp(11px, min(4vw, 2.45vh), 26px);
+  letter-spacing: .08em;
+  text-shadow: 0 1px 5px #000, 0 0 12px #008cff66;
+}
 #deck {
   position: absolute;
   bottom: 4%;
@@ -456,6 +463,11 @@ dialog h2 {
   font: bold calc(1.85 * var(--unit)) var(--mono);
   color: #abc0d3;
   text-transform: uppercase;
+}
+#summary strong,
+#stats strong,
+#stats .symbol {
+  text-transform: none;
 }
 #summary strong,
 #stats strong {

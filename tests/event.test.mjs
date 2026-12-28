@@ -115,3 +115,48 @@ test('Triple-Alpha streams track the three inputs, then only the remaining heliu
     })
   }
 })
+
+test('Og inputs have equal nucleon radii and stay separate through approach', () => {
+  const e = new Engine(), light = new EventLight(), particles = new Particles(new Scene())
+  e.stage = 9
+  e.phase = 'fusion'
+  const matrix = new Matrix4()
+  for (const ms of [0, 215, 430, 645, 800, 859]) {
+    e.age = ms / FUSION_RATE
+    light.update(e, ms / 1000)
+    particles.update(e, ms / 1000, light)
+    assert.equal(particles.balls.count, 297)
+    const centres = []
+    particles.balls.getMatrixAt(0, matrix)
+    const radius = matrix.getMaxScaleOnAxis()
+    for (let i = 0; i < particles.balls.count; i++) {
+      particles.balls.getMatrixAt(i, matrix)
+      assert.ok(Math.abs(matrix.getMaxScaleOnAxis() - radius) < 1e-6)
+      const centre = new Vector3().setFromMatrixPosition(matrix)
+      if (i < 249) centres.push(centre)
+      else assert.ok(centres.every(c => c.distanceTo(centre) >= 2 * radius))
+    }
+  }
+})
+
+test('Silicon alpha clears the product but stays in the chamber after the flash', () => {
+  const e = new Engine(), light = new EventLight(), particles = new Particles(new Scene())
+  e.stage = 4
+  e.phase = 'fusion'
+  const matrix = new Matrix4()
+  let previous = 1.4
+  for (const post of [350, 500, 700]) {
+    e.age = (impactTime(4) + post) / FUSION_RATE
+    light.update(e, post / 1000)
+    particles.update(e, post / 1000, light)
+    assert.equal(particles.balls.count, 32)
+    const centre = new Vector3()
+    for (let i = 28; i < 32; i++) {
+      particles.balls.getMatrixAt(i, matrix)
+      centre.add(new Vector3().setFromMatrixPosition(matrix))
+    }
+    const distance = centre.divideScalar(4).length()
+    assert.ok(distance > previous && distance < bore)
+    previous = distance
+  }
+})
