@@ -6,7 +6,9 @@ A one-button timing game built with strict TypeScript, Vite, Three.js, GLSL, SVG
 
 Download [Collider-118.html](./Collider-118.html) and open the saved file in a WebGL 2 browser, or use the local servers below. The standalone game works offline.
 
-Start with Space, Enter or the orange button. Lock the left needle in green, then do the same on the right. A single miss gives one rescue pass. A second miss ends the run. Gold center hits count as resonances. The question mark opens instructions and records, and pauses the game.
+Start with Space, Enter or the orange button. Lock the left needle in green, then do the same on the right. Gold center hits count as resonances. The question mark opens instructions and records, and pauses the game.
+
+Miss one gauge and you get one rescue sweep. Miss both or fail the rescue and Retry takes you two stages back, with Hydrogen as the earliest stage. For example, a failed Gold reaction sends you back to Silicon. Your time and resonances carry over. Restart and Replay after victory begin a fresh run at Hydrogen.
 
 ## Develop
 
@@ -36,15 +38,15 @@ The phone preview serves only the standalone game on port 5119 to devices on the
 | `npm test` | Runs engine tests, builds the game and runs the Chrome checks. |
 | `npm run test:unit` | Checks timing boundaries, rescue outcomes, victory and replay. |
 | `npm run build` or `npm run offline` | Type-checks and rebuilds both `dist/` and `Collider-118.html`. |
-| `npm run test:browser` | Builds and checks all stages, saved records, touch controls and phone rotation in Chrome. |
+| `npm run test:browser` | Builds and checks all stages, retries, gauge targets, records across two tabs, touch controls and phone rotation in Chrome. |
 | `npm run preview` | Previews the latest `dist/` build locally. |
 
 Track tasks and playtest findings in [GitHub Issues](https://github.com/mikesmnx/collider-118/issues). Reference the issue number in related commits. Run `npm test` before committing and include the rebuilt `Collider-118.html` with game changes. Keep `dist/`, local captures and dependencies out of Git.
 
 ## Tuning
 
-Stage data lives in src/elements.ts. Targets and widths are degrees across the semicircle. Sweep time is the duration of a one-way pass in milliseconds. Each rescue takes one pass at 1.15 times the stage duration. The 18 ms grace window applies at each boundary, in either direction. A resonance requires a hit within 3 degrees of center or a quarter of the target width, whichever is smaller.
+Stage data lives in src/elements.ts. Targets and widths are degrees across the semicircle. Sweep time is the duration of a one-way pass in milliseconds. Each rescue takes one pass at 1.15 times the stage duration. The green arc shows the full accepted time window, including 18 ms of grace at each boundary in either direction. A resonance requires a hit within 3 degrees of center or a quarter of the base target width, whichever is smaller.
 
-The run clock starts with the first load and stops at the last successful lock or failure. Hidden tabs and the help dialog pause the clock. Best element means the last element synthesized successfully. Browser storage is optional and may be isolated for local files.
+The run clock starts with the first load and stops at the winning lock. Failure animations, waiting for Retry, hidden tabs and the help dialog pause the clock. Best element means the furthest element synthesized successfully. Sound and graphics preferences are stored separately from records. Browser storage is optional and may be isolated for local files.
 
 This is an arcade model. Gauge values, reaction paths, colors, distances and decay timing are stylized. Heavy-element capture chains are compressed into one stage each. Graphics Low reduces the pixel budget, sphere detail, casing detail and particle count.

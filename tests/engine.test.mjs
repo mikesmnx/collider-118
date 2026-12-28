@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Engine, measure, pulse, GRACE } from '../src/engine.ts'
+import { Engine, hitWindow, measure, pulse, GRACE } from '../src/engine.ts'
 import { stages } from '../src/elements.ts'
 const timeAt = (a, s) => (Math.acos(1 - a / 90) * s) / Math.PI
 function hit(e) {
@@ -13,6 +13,102 @@ function start() {
   e.advance(800)
   return e
 }
+function completeStage(e) {
+  hit(e)
+  hit(e)
+  assert.equal(e.phase, 'fusion')
+  e.advance(e.duration + 800)
+}
+function playTo(stage) {
+  const e = start()
+  for (let i = 0; i < stage; i++) completeStage(e)
+  return e
+}
+function retry(e, expected) {
+  assert.equal(e.phase, 'failure')
+  const { elapsed, resonances } = e
+  e.advance(1100)
+  assert.equal(e.phase, 'over')
+  assert.equal(e.retryStage, expected)
+  e.press()
+  e.press() // Ignore extra input during loading.
+  assert.equal(e.elapsed, elapsed)
+  assert.equal(e.resonances, resonances)
+  assert.equal(e.stage, expected)
+  assert.equal(e.reached, expected)
+  assert.deepEqual(e.locks, [null, null])
+  e.advance(800)
+  assert.equal(e.phase, 'energy')
+}
+test('double misses set back two stages, stopping at Hydrogen', () => {
+  for (const [stage, expected] of [0, 0, 0, 1, 2, 3, 4, 5, 6, 7].entries()) {
+    const e = playTo(stage)
+    e.press()
+    e.press()
+    retry(e, expected)
+  }
+})
+test('each failed retry counts from the current stage and Restart clears the run', () => {
+  const e = playTo(6)
+  for (const stage of [4, 2]) {
+    e.press()
+    e.press()
+    retry(e, stage)
+  }
+  completeStage(e)
+  assert.equal(e.data.symbol, 'O')
+  e.restart()
+  assert.equal(e.stage, 0)
+  assert.equal(e.reached, 0)
+  assert.equal(e.resonances, 0)
+  assert.equal(e.elapsed, 0)
+})
+test('Gold rescue succeeds normally or retries from Silicon after a miss or timeout', () => {
+  for (const gauge of [0, 1]) {
+    for (const result of ['hit', 'miss', 'timeout']) {
+      const e = playTo(6)
+      for (const i of [0, 1]) i === gauge ? e.press() : hit(e)
+      assert.equal(e.phase, 'rescue')
+      assert.equal(e.data.symbol, 'Au')
+      if (result === 'hit') {
+        hit(e)
+        assert.equal(e.phase, 'fusion')
+        e.advance(e.duration + 800)
+        assert.equal(e.data.symbol, 'U')
+      } else {
+        if (result === 'timeout') e.advance(e.sweep)
+        else e.press()
+        retry(e, 4)
+        completeStage(e)
+        assert.equal(e.data.symbol, 'Fe')
+      }
+    }
+  }
+})
+test('both Og green arcs cover a frame at 30 and 60 FPS and stay shorter than Cf', () => {
+  const [cf, og] = stages.slice(-2)
+  for (const i of [0, 1]) {
+    for (const factor of [1, 1.15]) {
+      const sweep = og.sweep * factor
+      const { start, end } = hitWindow(sweep, og.targets[i], og.width)
+      const previous = hitWindow(cf.sweep * factor, cf.targets[i], cf.width)
+      assert.ok(end - start < previous.end - previous.start)
+      const lo = pulse(start, sweep), hi = pulse(end, sweep)
+      for (const fps of [30, 60]) {
+        const frame = 1000 / fps
+        assert.ok(end - start > frame)
+        for (let offset = 0; offset < frame; offset += 0.5) {
+          for (const direction of [1, -1]) {
+            const t = direction === 1 ? start + offset : 2 * sweep - end + offset
+            const angle = pulse(t, sweep)
+            assert.ok(angle >= lo - 1e-9 && angle <= hi + 1e-9)
+            assert.ok(measure(t + 0.001, sweep, og.targets[i], og.width).hit)
+          }
+        }
+      }
+    }
+  }
+})
 test('load ignores input, preserves frame remainder, and restarts cleanly', () => {
   const e = new Engine()
   e.press()

@@ -1,5 +1,6 @@
 import { stages } from './elements'
-import type { Engine, Index } from './engine'
+import { hitWindow, pulse, type Engine, type Index } from './engine'
+import type { Stats } from './stats'
 export const byId = (id: string) => document.getElementById(id)!
 const rad = Math.PI / 180
 function point(a: number, r: number) {
@@ -27,28 +28,6 @@ const markup = (i: Index) => `<svg viewBox="0 0 240 158">
  <text x="120" y="99" class="number"></text>
  <text x="120" y="137" class="label">${i ? 'CONFINEMENT' : 'ENERGY'}</text>
 </svg>`
-export const defaults = { bestElement: 0, bestTimeMs: 0, perfectCount: 0, sound: true, high: true }
-export type Stats = typeof defaults
-export function readStats(): Stats {
-  const values = { ...defaults }
-  try {
-    const saved = JSON.parse(localStorage.getItem('collider118') || '{}')
-    for (const key of ['bestElement', 'bestTimeMs', 'perfectCount'] as const) {
-      if (Number.isSafeInteger(saved[key]) && saved[key] >= 0) values[key] = saved[key]
-    }
-    if (values.bestElement > 10) values.bestElement = 0
-    if (typeof saved.sound === 'boolean') values.sound = saved.sound
-    if (typeof saved.high === 'boolean') values.high = saved.high
-  } catch {
-    /* Storage may be disabled inside an iframe. */
-  }
-  return values
-}
-export function save(stats: Stats) {
-  try {
-    localStorage.setItem('collider118', JSON.stringify(stats))
-  } catch {}
-}
 const time = (ms: number) => (ms / 1000).toFixed(2) + ' s'
 const element = (n: number) => stages[n - 1]?.symbol ?? '—'
 const row = (label: string, value: string | number) =>
@@ -66,11 +45,12 @@ class Dial {
     this.fill = this.el.querySelector('.fill')!
   }
   target(e: Engine) {
-    const c = e.data.targets[this.index],
-      w = e.data.width / 2
-    this.el.querySelector('.zone')!.setAttribute('d', arc(c - w, c + w, 94))
-    this.el.querySelector('.tick')!.setAttribute('d', 'M' + point(c, 85) + ' L' + point(c, 103))
+    const c = e.data.targets[this.index]
     const lock = e.locks[this.index]
+    const sweep = lock?.sweep ?? e.sweep
+    const { start, end } = hitWindow(sweep, c, e.data.width)
+    this.el.querySelector('.zone')!.setAttribute('d', arc(pulse(start, sweep), pulse(end, sweep), 94))
+    this.el.querySelector('.tick')!.setAttribute('d', 'M' + point(c, 85) + ' L' + point(c, 103))
     this.el.className =
       'dial ' +
       (lock
@@ -153,8 +133,9 @@ export class Hud {
         won: 'Replay',
       }[p]
       const trigger = byId('trigger')
+      const retryLabel = p === 'over' ? 'Retry from ' + stages[e.retryStage].name : ''
       trigger.textContent = label
-      trigger.setAttribute('aria-label', label)
+      trigger.setAttribute('aria-label', retryLabel || label)
       trigger.className = label.length > 6 ? 'small' : ''
       byId('notice').textContent =
         p === 'rescue'
@@ -176,6 +157,7 @@ export class Hud {
                 e.fault
               ]
         byId('outcome').textContent = p === 'won' ? 'Run complete' : 'Containment lost'
+        byId('retry-stage').textContent = retryLabel
         byId('summary').innerHTML =
           row('Reached', element(e.reached)) +
           row('Best', element(s.bestElement)) +

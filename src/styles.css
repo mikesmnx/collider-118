@@ -407,6 +407,11 @@ dialog h2 {
 #cause {
   color: #ff953f;
 }
+#retry-stage:not(:empty) {
+  margin-top: 1em;
+  color: #ffad64;
+  font: bold clamp(12px, 2.3vh, 23px) var(--mono);
+}
 #summary,
 #stats {
   display: flex;

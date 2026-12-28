@@ -1,17 +1,22 @@
 import { stages } from './elements.ts'
 export type Phase = 'idle' | 'load' | 'energy' | 'field' | 'rescue' | 'fusion' | 'failure' | 'over' | 'won'
 export type Fault = 'repulsion' | 'shatter' | 'quench'
-export type Reading = { angle: number; hit: boolean; perfect: boolean }
+export type Reading = { angle: number; sweep: number; hit: boolean; perfect: boolean }
 export type Index = 0 | 1
 export const GRACE = 18
 export const pulse = (t: number, sweep: number) => 90 * (1 - Math.cos((t * Math.PI) / sweep))
+// Use the same time boundaries for scoring and the visible green arc.
+export function hitWindow(sweep: number, center: number, width: number) {
+  const timeAt = (a: number) => (sweep * Math.acos(1 - a / 90)) / Math.PI
+  return { start: timeAt(center - width / 2) - GRACE, end: timeAt(center + width / 2) + GRACE }
+}
 export function measure(ms: number, sweep: number, center: number, width: number): Reading {
   const angle = pulse(ms, sweep)
-  // Fold a full cycle back to the forward sweep, then pad both boundaries in time.
+  // Fold a full cycle back to the forward sweep.
   const forward = sweep - Math.abs((ms % (2 * sweep)) - sweep)
-  const timeAt = (a: number) => (sweep * Math.acos(1 - a / 90)) / Math.PI
-  const hit = forward >= timeAt(center - width / 2) - GRACE && forward <= timeAt(center + width / 2) + GRACE
-  return { angle, hit, perfect: Math.abs(angle - center) <= Math.min(3, width / 4) }
+  const { start, end } = hitWindow(sweep, center, width)
+  const hit = forward >= start && forward <= end
+  return { angle, sweep, hit, perfect: Math.abs(angle - center) <= Math.min(3, width / 4) }
 }
 
 export class Engine {
@@ -26,6 +31,9 @@ export class Engine {
   locks: [Reading | null, Reading | null] = [null, null]
   get data() {
     return stages[this.stage]
+  }
+  get retryStage() {
+    return Math.max(0, this.stage - 2)
   }
   get active(): Index | null {
     return this.phase === 'energy'
@@ -77,7 +85,13 @@ export class Engine {
     this.enter('fusion')
   }
   press() {
-    if (this.phase === 'idle' || this.final) {
+    if (this.phase === 'over') {
+      // Roll back current progress once, keeping the run clock and resonances.
+      this.stage = this.reached = this.retryStage
+      this.load()
+      return
+    }
+    if (this.phase === 'idle' || this.phase === 'won') {
       this.restart()
       return
     }

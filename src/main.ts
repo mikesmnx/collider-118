@@ -3,7 +3,8 @@ import './styles.css'
 import { Engine } from './engine'
 import { Chamber } from './chamber'
 import { Particles } from './particles'
-import { Hud, byId, readStats, save } from './hud'
+import { Hud, byId } from './hud'
+import { readStats, savePreference, saveRecords } from './stats'
 import { AudioRig } from './audio'
 
 const e = new Engine(),
@@ -61,7 +62,7 @@ function transition() {
     stats.bestElement = Math.max(stats.bestElement, e.reached)
     if (e.reached === 10 && (!stats.bestTimeMs || e.elapsed < stats.bestTimeMs))
       stats.bestTimeMs = Math.round(e.elapsed)
-    save(stats)
+    saveRecords(stats)
   }
 }
 function tick(now: number) {
@@ -102,10 +103,7 @@ function press(restart = false) {
   else e.press()
   if (!restart && i !== null) {
     const perfect = e.resonances > old
-    if (perfect) {
-      stats.perfectCount++
-      save(stats)
-    }
+    if (perfect) saveRecords(stats, true)
     if (stats.sound) audio.lock(perfect)
   }
   if (restart || p !== e.phase) transition()
@@ -153,7 +151,7 @@ byId('reset').onclick = () => {
 }
 byId('quality').onclick = () => {
   stats.high = !stats.high
-  save(stats)
+  savePreference(stats, 'high')
   resize()
   hud.prefs(stats)
   byId('quality').blur()
@@ -166,7 +164,7 @@ byId('sound').onclick = () => {
     audio.wake(true)
   } else audio.pause()
   hud.prefs(stats)
-  save(stats)
+  savePreference(stats, 'sound')
   byId('sound').blur()
   notify(stats.sound ? 'Sound on' : 'Muted')
 }

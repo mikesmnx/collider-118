@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { stages } from '../src/elements.ts'
+import { hitWindow, pulse } from '../src/engine.ts'
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const offline = new URL('../Collider-118.html', import.meta.url).href
 
@@ -51,15 +52,28 @@ async function checkPhone() {
   console.log('Chrome passed mobile touch, rotation, help, resume, lock and restart.')
 }
 
+async function checkArc(page, s, gauge, sweep = s.sweep) {
+  const { start, end } = hitWindow(sweep, s.targets[gauge], s.width)
+  const angles = await page.locator('.live .zone').evaluate(path =>
+    [0, path.getTotalLength()].map(length => {
+      const { x, y } = path.getPointAtLength(length)
+      return Math.atan2(115 - y, 120 - x) * 180 / Math.PI
+    }),
+  )
+  assert.ok(Math.abs(angles[0] - pulse(start, sweep)) < 0.01)
+  assert.ok(Math.abs(angles[1] - pulse(end, sweep)) < 0.01)
+}
+
 try {
-  const page = await browser.newPage({ viewport: { width: 936, height: 585 }, hasTouch: true })
+  const context = await browser.newContext({ viewport: { width: 936, height: 585 }, hasTouch: true })
+  const page = await context.newPage()
   const errors = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
   // Drive the real rendering loop with a deterministic clock in the test page.
-  await page.addInitScript(() => {
+  await context.addInitScript(() => {
     let now = 0,
       frame
     performance.now = () => now
@@ -73,6 +87,10 @@ try {
       return document.body.dataset.phase
     }
   })
+  const older = await context.newPage()
+  older.on('pageerror', err => errors.push(err.message))
+  await older.goto(offline)
+  await page.bringToFront()
   await page.goto(offline)
   const step = async (dt, expected) => {
     const phase = await page.evaluate((dt) => window.step(dt), dt)
@@ -93,6 +111,7 @@ try {
   await page.keyboard.press('Enter')
   await step(360, 'failure')
   await step(740, 'over')
+  assert.equal(await page.textContent('#retry-stage'), 'Retry from Hydrogen')
   await capture('over')
   await key()
   await step(800, 'energy')
@@ -105,6 +124,7 @@ try {
   await key()
   await key()
   await step(200, 'rescue')
+  await checkArc(page, stages[0], 1, stages[0].sweep * 1.15)
   await capture('rescue')
   await step(2000, 'failure')
   await click('reset')
@@ -114,12 +134,43 @@ try {
     if (i === 2) await page.setViewportSize({ width: 390, height: 844 })
     if (i === 5) await page.setViewportSize({ width: 1280, height: 720 })
     await step(800, 'energy')
-    await step(center(s, 0), 'energy')
+    if (i === 6) {
+      await key()
+      await key()
+      await step(1100, 'over')
+      assert.equal(await page.textContent('#retry-stage'), 'Retry from Silicon')
+      assert.equal(await page.textContent('#best'), 'Fe')
+      await capture('gold-retry')
+      await page.setViewportSize({ width: 320, height: 568 })
+      await capture('gold-retry-phone')
+      await tap()
+      for (const stage of [stages[4], stages[5]]) {
+        await step(800, 'energy')
+        assert.match(await page.textContent('#stage'), new RegExp(stage.name))
+        await step(center(stage, 0), 'energy')
+        await tap()
+        await step(center(stage, 1), 'field')
+        await tap()
+        await step(1650, 'load')
+      }
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await step(800, 'energy')
+      assert.match(await page.textContent('#stage'), /Gold/)
+    }
+    if (i === 9) await checkArc(page, s, 0)
+    else await step(center(s, 0), 'energy')
     const lock = i >= 2 && i < 5 ? tap : key
     await lock()
+    if (i === 9) await checkArc(page, s, 1)
     await step(center(s, 1), 'field')
     if (i === 2 || i === 9) await capture('field' + i)
     await lock()
+    // At Og we deliberately missed Energy to exercise the slower rescue arc.
+    if (i === 9) {
+      await checkArc(page, s, 0, s.sweep * 1.15)
+      await step(center(s, 0) * 1.15, 'rescue')
+      await lock()
+    }
     await step(290, 'fusion')
     await step(750, 'fusion')
     if (i === 4 || i === 9) await capture('fusion' + i)
@@ -127,20 +178,45 @@ try {
     await step((i === 9 ? 3300 - 1500 : i === 2 ? 1950 : 1650) - 1040, i === 9 ? 'won' : 'load')
   }
   await capture('won')
+  assert.equal(await page.textContent('#retry-stage'), '')
   const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('collider118')))
   assert.equal(stats.bestElement, 10)
-  assert.equal(stats.perfectCount, 21)
+  assert.equal(stats.perfectCount, 25)
   assert.ok(stats.bestTimeMs > 0)
   assert.equal(stats.sound, false)
   assert.equal(stats.high, false)
   await page.reload()
   await step(0, 'idle')
   assert.equal(await page.locator('#best').textContent(), 'Og')
+  // This tab loaded before the winning run. Neither preferences nor a shorter
+  // run may overwrite the other tab's records.
+  await older.bringToFront()
+  for (const id of ['sound', 'quality']) {
+    await older.locator('#' + id).click()
+    await older.locator('#' + id).click()
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('collider118'))), stats)
+  }
+  await page.reload()
+  for (const id of ['sound', 'quality'])
+    assert.equal(await page.getAttribute('#' + id, 'aria-pressed'), 'true')
+  await older.keyboard.press('Space')
+  await older.evaluate(dt => window.step(dt), 800 + center(stages[0], 0))
+  await older.keyboard.press('Space')
+  await older.evaluate(dt => window.step(dt), center(stages[0], 1))
+  await older.keyboard.press('Space')
+  assert.equal(await older.getAttribute('body', 'data-phase'), 'fusion')
+  await older.close()
+  await page.bringToFront()
+  await page.reload()
+  assert.equal(await page.textContent('#best'), 'Og')
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('collider118'))),
+    { ...stats, sound: true, high: true, perfectCount: stats.perfectCount + 2 })
+  console.log('Chrome passed Gold → Silicon → Iron, final gauge arcs and two-tab record protection.')
   assert.deepEqual(errors, [])
   console.log(
     'Chrome passed offline launch, touch, keyboard, pause, failure, rescue, all ten fusions and saved records.',
   )
-  await page.close()
+  await context.close()
   await checkPhone()
 } finally {
   await browser.close()
