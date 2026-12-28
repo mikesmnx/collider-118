@@ -30,6 +30,7 @@ const markup = (i: Index) => `<svg viewBox="0 0 240 158">
 </svg>`
 const time = (ms: number) => (ms / 1000).toFixed(2) + ' s'
 const element = (n: number) => stages[n - 1]?.symbol ?? '—'
+const faults = { quench: 'Magnet quench', repulsion: 'Coulomb repulsion', shatter: 'Target shattered' }
 const row = (label: string, value: string | number) =>
   '<div>' + label + '<strong>' + value + '</strong></div>'
 class Dial {
@@ -121,41 +122,29 @@ export class Hud {
       Array.from(byId('progress').children).forEach((el, i) => {
         el.className = i < e.reached ? 'complete' : i === e.stage ? 'current' : ''
       })
-      const label = {
-        idle: 'Start',
-        load: 'Loading',
-        energy: 'Lock',
-        field: 'Ignite',
-        rescue: 'Stabilize!',
-        failure: 'Quench',
-        fusion: 'Fused',
-        over: 'Retry',
-        won: 'Replay',
+      const [label, instruction] = {
+        idle: ['Start', ''],
+        load: ['Loading', ''],
+        energy: ['Lock', 'Lock energy'],
+        field: ['Lock', 'Lock confinement'],
+        rescue: ['Stabilize!', 'One rescue sweep'],
+        failure: ['Failed', faults[e.fault]],
+        fusion: ['Fused', e.data.name + ' synthesized'],
+        over: ['Retry', ''],
+        won: ['Replay', ''],
       }[p]
       const trigger = byId('trigger')
       const retryLabel = p === 'over' ? 'Retry from ' + stages[e.retryStage].name : ''
+      trigger.toggleAttribute('disabled', p === 'failure')
       trigger.textContent = label
-      trigger.setAttribute('aria-label', retryLabel || label)
+      trigger.setAttribute('aria-label', p === 'energy' || p === 'field' ? instruction : retryLabel || label)
       trigger.className = label.length > 6 ? 'small' : ''
-      byId('notice').textContent =
-        p === 'rescue'
-          ? 'One rescue sweep'
-          : p === 'fusion'
-            ? e.data.name + ' synthesized'
-            : p === 'field' && e.locks[0]?.perfect
-              ? 'Resonance!'
-              : p === 'energy'
-                ? 'Lock energy'
-                : p === 'field'
-                  ? 'Lock field'
-                  : ''
+      byId('hint').hidden = p === 'failure'
+      byId('resonance').hidden = p !== 'field' || !e.locks[0]?.perfect
+      byId('instruction').textContent = instruction
+      byId('notice').hidden = !instruction
       if (done) {
-        byId('cause').textContent =
-          p === 'won'
-            ? 'Element 118 synthesized'
-            : { quench: 'Magnet quench', repulsion: 'Coulomb repulsion', shatter: 'Target shattered' }[
-                e.fault
-              ]
+        byId('cause').textContent = p === 'won' ? 'Element 118 synthesized' : faults[e.fault]
         byId('outcome').textContent = p === 'won' ? 'Run complete' : 'Containment lost'
         byId('retry-stage').textContent = retryLabel
         byId('summary').innerHTML =

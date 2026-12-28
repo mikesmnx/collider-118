@@ -60,7 +60,7 @@ button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 4px;
 }
-button:active {
+button:enabled:active {
   transform: scale(0.96);
 }
 svg {
@@ -345,13 +345,26 @@ h1 svg {
     filter 0.15s,
     transform 0.09s;
 }
-#trigger:hover {
+#trigger:enabled:hover {
   filter: brightness(1.12);
+}
+#trigger:disabled {
+  cursor: default;
+  color: #ff9a94;
+  background: radial-gradient(circle at 50% 30%, #392930, #160f18);
+  box-shadow: inset 0 0 0.6em #000, 0 0 0 2px #823f46;
+}
+[data-phase='failure'] .hub {
+  box-shadow: 0 0 0 0.12em #393643;
+}
+[data-phase='failure'] .hub:after {
+  border-color: #7e4146;
+  box-shadow: none;
 }
 #trigger.small {
   font-size: 0.72em;
 }
-#trigger:active {
+#trigger:enabled:active {
   transform: scale(0.94);
   filter: brightness(1.28);
 }
@@ -377,6 +390,18 @@ h1 svg {
   text-shadow:
     0 1px 5px black,
     0 1px 10px black;
+}
+#resonance {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  color: #ffda61;
+  font-size: 0.9em;
+  line-height: 1.6;
+}
+[data-phase='failure'] #notice {
+  color: #ff918c;
 }
 [data-phase='rescue'] #notice {
   color: #ffb023;
@@ -549,10 +574,10 @@ dialog b {
     gap: 3vw;
   }
   .dial {
-    width: 34vw;
+    width: min(34vw, 36vh);
   }
   .hub {
-    font-size: 3.85vw;
+    font-size: min(3.85vw, 2.9vh);
   }
   #hint {
     font-size: 0.75em;
@@ -587,8 +612,12 @@ dialog b {
   .dial .number {
     font-size: 22px;
   }
-  #notice:not(:empty) {
+  #notice,
+  #resonance {
     background: linear-gradient(90deg, transparent, #040912bd 33%, #040912bd 67%, transparent);
+  }
+  #notice {
+    top: 60.5%;
     line-height: 2.2;
   }
   main {
@@ -600,9 +629,6 @@ dialog b {
     left: 50%;
     transform: translateX(-50%);
     font-size: min(4.4vw, 2.1vh);
-  }
-  #notice {
-    top: 60.5%;
   }
   #result {
     top: 30%;

@@ -5,6 +5,27 @@ import { hitWindow, pulse } from '../src/engine.ts'
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const offline = new URL('../Collider-118.html', import.meta.url).href
 
+async function checkDeck(page, instruction, perfect = false) {
+  const layout = await page.evaluate(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect()
+    const prompt = rect('#instruction'), hub = rect('.hub'), hint = rect('#hint')
+    const resonance = rect('#resonance')
+    return {
+      viewport: innerWidth + '×' + innerHeight,
+      instruction: document.querySelector('#instruction').textContent,
+      promptVisible: prompt.height > 0 && prompt.top > 0 && prompt.bottom + 4 <= hub.top,
+      hintVisible: hint.height > 0 && hint.top > hub.bottom && hint.bottom <= innerHeight,
+      resonance: resonance.height > 0 && resonance.bottom <= prompt.top + 1,
+      enabled: !document.querySelector('#trigger').disabled,
+    }
+  })
+  assert.equal(layout.instruction, instruction)
+  assert.ok(layout.promptVisible, instruction + ' obscured at ' + layout.viewport)
+  assert.ok(layout.hintVisible, 'Input hint clipped at ' + layout.viewport)
+  assert.equal(layout.resonance, perfect, 'Resonance at ' + layout.viewport)
+  assert.ok(layout.enabled)
+}
+
 async function checkPhone() {
   const page = await browser.newPage({
     viewport: { width: 320, height: 568 },
@@ -21,6 +42,7 @@ async function checkPhone() {
   await phase('energy')
   for (const [width, height] of [[320, 568], [568, 320], [390, 844], [844, 390]]) {
     await page.setViewportSize({ width, height })
+    await checkDeck(page, 'Lock energy')
     const problems = await page.evaluate(() => {
       const failures = []
       for (const el of document.querySelectorAll('nav button, #trigger, #progress, .dial')) {
@@ -100,33 +122,82 @@ try {
   const tap = async () => page.locator('#trigger').tap()
   const click = async (id) => page.locator('#' + id).evaluate((el) => el.click())
   const capture = async (name) => {
-    if (process.env.CAPTURE) await page.screenshot({ path: '.check/' + name + '.png' })
+    if (!process.env.CAPTURE) return
+    // Resizing the drawing buffer clears it. Redraw without moving the test clock.
+    await step(0)
+    await page.screenshot({ path: '.check/' + name + '.png' })
+  }
+  const checkFailure = async cause => {
+    assert.equal(await page.textContent('#instruction'), cause)
+    assert.equal(await page.textContent('#trigger'), 'Failed')
+    assert.ok(await page.isDisabled('#trigger'))
+    assert.ok(await page.isHidden('#hint'))
+    const box = await page.locator('#trigger').boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await page.keyboard.press('Enter')
+    await step(0, 'failure')
   }
   assert.deepEqual(errors, [])
   await step(0, 'idle')
   await tap()
   await step(800, 'energy')
+  for (const [width, height] of [[959, 800], [960, 800], [961, 800], [960, 820], [1024, 900], [1280, 720]]) {
+    await page.setViewportSize({ width, height })
+    await checkDeck(page, 'Lock energy')
+  }
   await key()
   await step(1, 'field')
+  await checkDeck(page, 'Lock confinement')
   await page.keyboard.press('Enter')
   await step(360, 'failure')
+  await checkFailure('Coulomb repulsion')
+  await capture('failure')
   await step(740, 'over')
+  assert.equal(await page.textContent('#cause'), 'Coulomb repulsion')
+  assert.ok(await page.isEnabled('#trigger'))
+  assert.ok(await page.isVisible('#hint'))
+  assert.equal(await page.textContent('#trigger'), 'Retry')
   assert.equal(await page.textContent('#retry-stage'), 'Retry from Hydrogen')
   await capture('over')
   await key()
+  await step(800, 'energy')
+  await step(stages[0].sweep, 'energy')
+  await key()
+  await key()
+  await step(1099, 'failure')
+  await checkFailure('Target shattered')
+  await step(1, 'over')
+  assert.equal(await page.textContent('#cause'), 'Target shattered')
+  await tap()
+  await step(800, 'energy')
+  const center = (s, i) => (s.sweep * Math.acos(1 - s.targets[i] / 90)) / Math.PI
+  await step(center(stages[0], 0) - 50, 'energy')
+  await key()
+  assert.ok(await page.locator('#energy.good').isVisible())
+  await checkDeck(page, 'Lock confinement')
+  await step(stages[0].sweep + 100, 'field')
+  await checkDeck(page, 'Lock confinement')
+  await click('reset')
   await step(800, 'energy')
   await click('help')
   await step(9000, 'energy')
   await click('resume')
   await page.waitForTimeout(100)
-  const center = (s, i) => (s.sweep * Math.acos(1 - s.targets[i] / 90)) / Math.PI
   await step(center(stages[0], 0), 'energy')
   await key()
+  await checkDeck(page, 'Lock confinement', true)
+  await page.setViewportSize({ width: 960, height: 800 })
+  await step(stages[0].sweep + 100, 'field')
+  await checkDeck(page, 'Lock confinement', true)
+  await capture('confinement')
+  await step(stages[0].sweep - 100, 'field')
   await key()
   await step(200, 'rescue')
+  await checkDeck(page, 'One rescue sweep')
   await checkArc(page, stages[0], 1, stages[0].sweep * 1.15)
   await capture('rescue')
   await step(2000, 'failure')
+  await checkFailure('Magnet quench')
   await click('reset')
   await click('sound')
   await click('quality')
@@ -161,6 +232,7 @@ try {
     else await step(center(s, 0), 'energy')
     const lock = i >= 2 && i < 5 ? tap : key
     await lock()
+    await checkDeck(page, 'Lock confinement', i !== 9)
     if (i === 9) await checkArc(page, s, 1)
     await step(center(s, 1), 'field')
     if (i === 2 || i === 9) await capture('field' + i)
@@ -172,6 +244,7 @@ try {
       await lock()
     }
     await step(290, 'fusion')
+    await checkDeck(page, s.name + ' synthesized')
     await step(750, 'fusion')
     if (i === 4 || i === 9) await capture('fusion' + i)
     if (i === 9) await step(1500, 'fusion')

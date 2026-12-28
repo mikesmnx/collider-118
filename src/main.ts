@@ -92,7 +92,7 @@ function frame(now: number) {
   requestAnimationFrame(frame)
 }
 function press(restart = false) {
-  if (paused) return
+  if (paused || (!restart && e.phase === 'failure')) return
   tick(performance.now())
   interacted = true
   audio.wake(stats.sound)
