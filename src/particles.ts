@@ -111,7 +111,7 @@ export class Particles {
     const shatter = fail && e.fault === 'shatter',
       quench = fail && e.fault === 'quench'
     const finished = e.final
-    const sparkle = e.resonances > 0 && e.locks.some((l) => l?.perfect)
+    const sparkle = e.locks.some((l) => l?.perfect)
     const plasma = this.balls.material.uniforms
     plasma.heat.value = idle ? 0.13 : made ? event.flash : power * 0.36
     plasma.time.value = t
@@ -197,8 +197,8 @@ export class Particles {
         flare.material.uniforms.power.value = 0.84 + power * 0.66
       })
     }
-    if (heavy && !finished && !made && !fail && e.phase !== 'load') {
-      const count = stage === 6 ? 32 : stage === 7 ? 21 : 8
+    if (heavy && stage !== 8 && !finished && !made && !fail && e.phase !== 'load') {
+      const count = stage === 6 ? 32 : 21
       for (let j = 0; j < count; j++) {
         const phase = (seed(j) + t * (0.33 + 0.52 * power) + (fusion ? ms / 400 : 0)) % 1
         const a = j * 2.39 + phase * 2.8 + t * 0.71

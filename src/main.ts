@@ -9,10 +9,11 @@ import { Hud, byId } from './hud'
 import { readStats, savePreference, saveRecords } from './stats'
 import { AudioRig } from './audio'
 
-const e = new Engine(),
+const campaign = new Engine(),
   hud = new Hud(),
   stats = readStats(),
   audio = new AudioRig()
+let e = campaign
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(42, 1, 0.1, 60)
 const canvas = byId('reactor') as HTMLCanvasElement
@@ -75,7 +76,7 @@ function cameraPush() {
 function transition() {
   if (e.phase === 'field') lockedAt = clock
   if (stats.sound) audio.transition(e)
-  if (e.phase === 'fusion') {
+  if (!e.practice && e.phase === 'fusion') {
     stats.bestElement = Math.max(stats.bestElement, e.reached)
     if (e.reached === 10 && (!stats.bestTimeMs || e.elapsed < stats.bestTimeMs))
       stats.bestTimeMs = Math.round(e.elapsed)
@@ -138,10 +139,11 @@ function press(restart = false) {
   interacted = true
   audio.wake(stats.sound)
   const p = e.phase,
-    i = e.active,
-    old = e.resonances
-  if (restart) e.restart()
-  else e.press()
+    i = e.active
+  if (restart) {
+    audio.clearEffects()
+    e.restart()
+  } else e.press()
   if (!restart && p !== e.phase && !reducedMotion.matches) {
     byId('trigger').animate(
       [{ transform: 'translateY(.12em) scale(.94)', boxShadow: 'none' }, {}],
@@ -149,9 +151,9 @@ function press(restart = false) {
     )
   }
   if (!restart && i !== null) {
-    const perfect = e.resonances > old
-    if (perfect) saveRecords(stats, true)
-    if (stats.sound) audio.lock(perfect)
+    const perfect = !!e.locks[i]?.perfect
+    if (perfect && !e.practice) saveRecords(stats, true)
+    if (stats.sound) audio.lock(perfect, e.doubleResonance)
   }
   if (restart || p !== e.phase) transition()
   hud.draw(e, stats, event.decayStep)
@@ -181,6 +183,7 @@ byId('trigger').onclick = (ev) => {
 }
 window.addEventListener('keydown', (ev) => {
   if (hud.dialog.open || ev.altKey || ev.ctrlKey || ev.metaKey) return
+  if (ev.key === 'Escape') exitPractice()
   if (ev.code === 'Space' || ev.key === 'Enter') {
     if (
       ev.target instanceof HTMLButtonElement &&
@@ -192,6 +195,44 @@ window.addEventListener('keydown', (ev) => {
     if (!ev.repeat) press()
   }
 })
+function selectSession(next: Engine) {
+  audio.clearEffects()
+  e = next
+  stamp = performance.now()
+  lockedAt = -Infinity
+  releasePush = 0
+  parallax = e.phase === 'idle' ? 1 : 0
+  if (e.practice) {
+    interacted = true
+    audio.wake(stats.sound)
+    transition()
+  }
+  draw()
+}
+byId('progress').onclick = ev => {
+  const tile = (ev.target as HTMLElement).closest('button')
+  if (paused || !tile || tile.disabled) return
+  const next = e.practiceElement(Number(tile.value), stats.bestElement)
+  if (next) {
+    tile.blur()
+    selectSession(next)
+  }
+}
+function exitPractice() {
+  if (!paused && e.practice) selectSession(campaign)
+}
+byId('exit').onclick = exitPractice
+byId('watch').onclick = () => {
+  byId('watch').blur()
+  if (paused || !e.practice) return
+  const p = e.phase
+  e.watch()
+  if (p === e.phase) return
+  audio.clearEffects()
+  lockedAt = clock
+  transition()
+  draw()
+}
 byId('reset').onclick = () => {
   byId('reset').blur()
   press(true)
@@ -211,7 +252,10 @@ byId('sound').onclick = () => {
   if (stats.sound) {
     interacted = true
     audio.wake(true)
-  } else audio.pause()
+  } else {
+    audio.clearEffects()
+    audio.pause()
+  }
   hud.prefs(stats)
   savePreference(stats, 'sound')
   byId('sound').blur()

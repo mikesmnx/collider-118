@@ -154,6 +154,12 @@ try {
     await step(0, 'failure')
   }
   assert.deepEqual(errors, [])
+  const tiles = page.locator('#progress button')
+  const unlocked = page.locator('#progress button:enabled')
+  await step(0, 'idle')
+  assert.equal(await tiles.count(), 10)
+  assert.equal(await unlocked.count(), 0)
+  await tiles.first().evaluate(el => el.click())
   await step(0, 'idle')
   await tap()
   await step(0, 'load')
@@ -237,7 +243,21 @@ try {
       await capture('gold-retry')
       await page.setViewportSize({ width: 320, height: 568 })
       await capture('gold-retry-phone')
+      // Only the first six elements are unlocked. Leave a reaction in progress
+      // and recover the same Silicon retry without changing any run totals.
+      assert.equal(await unlocked.count(), 6)
+      const pending = await page.innerText('#result')
+      await tiles.nth(6).evaluate(el => el.click())
+      await step(0, 'over')
+      await tiles.nth(5).tap()
+      await step(800, 'energy')
+      await click('watch')
+      await step(200, 'fusion')
+      await page.locator('#exit').tap()
+      await step(0, 'over')
+      assert.equal(await page.innerText('#result'), pending)
       await tap()
+      assert.equal(await unlocked.count(), 0)
       for (const index of [4, 5]) {
         const stage = stages[index]
         await step(800, 'energy')
@@ -270,9 +290,10 @@ try {
     }
     const impact = i === 2 ? 1420 : i === 9 ? 1720 : 840
     await step(impact - 1, 'fusion')
-    await checkDeck(page, 'Synthesizing ' + s.name)
+    await checkDeck(page, 'Synthesizing ' + s.name, i !== 9)
+    if (i !== 9) assert.equal(await page.innerText('#resonance'), 'DOUBLE RESONANCE')
     await step(1, 'fusion')
-    await checkDeck(page, s.name + ' synthesized')
+    await checkDeck(page, s.name + ' synthesized', i !== 9)
     await step(700, 'fusion')
     if (i === 2 || i === 4 || i === 9) await capture('fusion' + i)
     if (i !== 9) {
@@ -314,6 +335,8 @@ try {
   const summary = await page.locator('#summary strong').allInnerTexts()
   assert.deepEqual(summary.slice(0, 2), ['Og', 'Og'])
   assert.match(summary[2], /^\d+\.\d{2} s$/)
+  assert.equal(summary[3], '20 / 20')
+  assert.equal(await unlocked.count(), 10)
   await click('help')
   const records = await page.locator('#stats strong').allInnerTexts()
   assert.equal(records[0], 'Og')
@@ -327,9 +350,35 @@ try {
   assert.ok(stats.bestTimeMs > 0)
   assert.equal(stats.sound, false)
   assert.equal(stats.high, false)
+
+  await tiles.nth(8).tap()
+  await step(800, 'energy')
+  assert.match(await page.textContent('#stage'), /Practice.*Californium/)
+  for (const i of [0, 1]) {
+    await step(center(stages[8], i))
+    await key()
+  }
+  await step(300, 'fusion')
+  assert.equal(await page.innerText('#resonance'), 'DOUBLE RESONANCE')
+  await step(3000, 'won')
+  await key()
+  await step(800, 'energy')
+  assert.match(await page.textContent('#stage'), /Californium/)
+  await page.keyboard.press('Escape')
+  await step(0, 'won')
+  assert.deepEqual(await page.locator('#summary strong').allInnerTexts(), summary)
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('collider118'))), stats)
   await page.reload()
   await step(0, 'idle')
   assert.equal(await page.locator('#best').textContent(), 'Og')
+  assert.equal(await unlocked.count(), 10)
+  await tiles.nth(9).tap()
+  await click('watch')
+  await step(4360, 'fusion')
+  assert.equal(await page.innerText('#era'), 'α DECAY 1/3 · ²⁹⁰Lv')
+  await click('exit')
+  await step(0, 'idle')
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('collider118'))), stats)
   // This tab loaded before the winning run. Neither preferences nor a shorter
   // run may overwrite the other tab's records.
   await older.bringToFront()

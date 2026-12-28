@@ -47,6 +47,7 @@ export class EventLight {
     const sinceEmission = age - (this.decayStep - 1) * decayInterval
     const decay = this.decayStep ? Math.exp(-sinceEmission / 93) : 0
     this.flash = this.post < 0 ? 0 : Math.exp(-this.post / 185) + 0.68 * decay
+    if (e.stage === 8 && this.post >= 175) this.flash += 0.45 * Math.exp(-(this.post - 175) / 140)
     this.tint.setHex(p === 'idle' ? 0x66dbff : p === 'rescue' ? 0xff8626 : p === 'failure' ? 0xff4933 : e.data.tint)
     if (e.stage === 5) this.tint.lerp(white, this.compression * 0.6 + this.flash * 0.36)
     this.intensity = p === 'idle' ? 0.36 + 0.06 * Math.sin(t * 1.8)

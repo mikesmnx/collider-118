@@ -6,9 +6,13 @@ A one-button timing game built with strict TypeScript, Vite, Three.js, GLSL, SVG
 
 Download [Collider-118.html](./Collider-118.html) and open the saved file in a WebGL 2 browser, or use the local servers below. The standalone game works offline.
 
-Start with Space, Enter or the Start button. Lock the left needle in green, then do the same on the right. Gold center hits count as resonances. The question mark opens instructions and records, and pauses the game.
+Start with Space, Enter or the Start button. Lock the left needle in green, then do the same on the right. Gold center hits count as resonances. Hit both gold ticks without a rescue on the same attempt for a double resonance. Your run score counts each stage and gauge once, up to 20. The lifetime total in Help includes repeat hits. The question mark opens instructions and records, and pauses the game.
 
 Miss one gauge and you get one rescue sweep. Miss both or fail the rescue and Retry takes you two stages back, with Hydrogen as the earliest stage. For example, a failed Gold reaction sends you back to Silicon. Your time and resonances carry over. Restart and Replay after victory begin a fresh run at Hydrogen.
+
+### Practice and replays
+
+Each successful synthesis unlocks its tile in the element bar. On the start, retry or victory screen, select an unlocked tile to practice its two gauges. Choose Watch to see the reaction immediately, or Again for another attempt. Exit or Escape returns you to the same screen. Practice leaves your campaign, time, score and lifetime records unchanged.
 
 ## Visual references
 

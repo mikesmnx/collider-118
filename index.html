@@ -20,7 +20,11 @@
   <main>
     <header>
       <div id="record"><svg viewBox="0 0 24 24"><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5M12 14v5m-4 2h8"/></svg> BEST <b id="best">—</b></div>
-      <div id="progress" aria-label="Element progress"></div>
+      <div id="practice-controls" hidden>
+        <button id="exit" aria-label="Exit practice" title="Exit practice (Esc)">← Exit</button>
+        <button id="watch" aria-label="Watch reaction" title="Watch reaction">▶ Watch</button>
+      </div>
+      <div id="progress" role="group" aria-label="Elements"></div>
       <nav>
         <button id="sound" aria-label="Sound"></button>
         <button id="quality" aria-label="Graphics"><svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></button>
@@ -59,7 +63,7 @@
     <p class="eyebrow">Collider 118</p><h2>How to play</h2>
     <p>Press <strong>Space</strong>, <strong>Enter</strong> or tap the trigger when the needle reaches <em>green</em>. Lock energy first, then confinement to ignite.</p>
     <p>One miss gives you <strong>one rescue sweep</strong>. Miss both gauges or fail the rescue and you move <strong>two stages back</strong>, stopping at Hydrogen.</p>
-    <p>Hit the <b>gold tick</b> for a resonance. Forge all ten elements as fast as you can.</p>
+    <p>Hit both <b>gold ticks</b> for a double resonance. Each gauge scores once per stage. Select an unlocked element between runs to practice or watch.</p>
     <div id="stats"></div>
     <p id="fact"></p>
     <button id="resume">Back to game</button>

@@ -165,10 +165,59 @@ function density() {
   return points
 }
 
+// Californium receives two pulsed neutron streams. At impact their samples
+// spread into two successive blue wavefronts along the detector barrel.
+function neutronStreams() {
+  const data = []
+  for (let i = 0; i < 9600; i++) data.push(seed(i + 8), seed(i * 7), i % 2 ? 1 : -1)
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(data, 3))
+  const points = new T.Points(geometry, new T.ShaderMaterial({
+    uniforms: { time: { value: 0 }, post: { value: -1 }, target: { value: 0 }, size: { value: 1 } },
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: `
+      uniform float time,post,target,size;
+      varying float power;
+      void main(){
+        float u=position.x, s=position.z, noise=position.y-.5;
+        float a=6.283185*u;
+        float scatter=noise*noise;
+        vec3 point;
+        if(post<0.){
+          float arc=sin(3.141593*u);
+          float angle=1.3*a+time*3.2;
+          float r=arc*(.96+noise*.12)+scatter*.65;
+          point=vec3(mix(target,2.38*s,u),s*r*cos(angle),r*sin(angle));
+          float packet=pow(.5+.5*cos(3.*a+time*11.),5.);
+          power=(.23+.72*packet)*(1.-scatter*3.7);
+        }else{
+          float age=(post-(s>0.?175.:0.))/910.;
+          float r=.65+2.55*age+scatter*.65;
+          point=vec3(cos(a)*r,sin(a)*r*.72,.65*sin(a)*r+noise*.24);
+          power=age<0.?0.:(1.-smoothstep(.42,1.,age))*(1.-scatter*3.8)*.72;
+        }
+        vec4 p=modelViewMatrix*vec4(point,1.);
+        gl_Position=projectionMatrix*p;
+        gl_PointSize=clamp(size*(1.7+2.6*power)/(-p.z),1.5,9.);
+      }`,
+    fragmentShader: `
+      varying float power;
+      void main(){
+        vec2 d=gl_PointCoord*2.-1.;
+        float edge=max(0.,1.-dot(d,d));
+        gl_FragColor=vec4(.015,.44+.5*power,1.,power*edge*edge);
+        #include <colorspace_fragment>
+      }`,
+  }))
+  points.frustumCulled = false
+  return points
+}
+
 export class Effects {
   private beam = beamline()
   private feeds = Array.from({ length: 3 }, () => beamline(true))
   private cloud = density()
+  private neutrons = neutronStreams()
   private trails = trajectories()
   private mouths = [-1, 1].map(side => {
     const lamp = glow(0xbdedff, 2.65)
@@ -181,10 +230,12 @@ export class Effects {
     return hit
   })
   constructor(scene: T.Scene) {
-    scene.add(this.beam, ...this.feeds, this.cloud, this.trails, ...this.mouths, ...this.hits)
+    scene.add(this.beam, ...this.feeds, this.neutrons, this.cloud, this.trails, ...this.mouths, ...this.hits)
   }
   resize(height: number, high: boolean) {
     this.trails.material.uniforms.width.value = Math.max(0.0029, 3.75 / height)
+    this.neutrons.material.uniforms.size.value = height * 0.018
+    this.neutrons.geometry.setDrawRange(0, high ? 9600 : 4800)
     this.cloud.material.uniforms.size.value = height * 0.017
     this.cloud.geometry.setDrawRange(0, high ? 18000 : 7800)
   }
@@ -214,6 +265,13 @@ export class Effects {
     for (const lamp of this.mouths) {
       lamp.material.uniforms.tint.value.copy(tint)
       lamp.material.uniforms.power.value = beam.power.value * (triple ? 0.07 : 0.92)
+    }
+    this.neutrons.visible = e.stage === 8 && (e.active !== null || e.phase === 'fusion')
+    if (this.neutrons.visible) {
+      const flow = this.neutrons.material.uniforms
+      flow.target.value = inputs[0].position.x
+      flow.time.value = t
+      flow.post.value = post
     }
     const cloud = this.cloud
     cloud.visible = idle || event.compression > 0 || post >= 0 || e.phase === 'field' || e.phase === 'rescue'

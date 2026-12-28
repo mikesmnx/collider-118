@@ -134,7 +134,7 @@ nav .low {
   gap: 0.39em;
   font-size: calc(2.47 * var(--unit));
 }
-#progress span {
+#progress button {
   width: 2.25em;
   height: 2.6em;
   border-bottom: 1px solid #ffffff36;
@@ -146,17 +146,53 @@ nav .low {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+#progress button:disabled {
+  cursor: default;
+}
+#progress button:enabled {
+  background: linear-gradient(transparent, #73f5d215);
+  color: var(--green);
+  border-color: var(--green);
+  border-radius: .18em .18em 0 0;
+}
+#progress button:enabled:is(:hover, :focus-visible),
+#progress button.current:enabled {
+  color: #04221d;
+  background: var(--accent);
+}
+#practice-controls {
+  display: flex;
+  gap: 5px;
+  font: bold clamp(10px, 1.65vh, 15px) var(--mono);
+}
+#practice-controls button {
+  min-height: clamp(32px, 5vh, 44px);
+  padding: 0 .58em;
+  border: 1px solid #91b5bf50;
+  border-radius: 5px;
+  background: #0c151c;
+}
+#practice-controls button:enabled:hover {
+  background: #1c3442;
+}
+#watch {
+  color: var(--green);
+}
+#watch:disabled {
+  opacity: .46;
+  cursor: default;
+}
 #progress small {
   font: normal 0.55em var(--mono);
   margin-bottom: 0.12em;
   opacity: .8;
 }
-#progress .current {
+#progress button.current {
   color: var(--accent);
   border-bottom: 2px solid currentColor;
   background: linear-gradient(transparent, #8affde15);
 }
-#progress .complete {
+#progress button.complete {
   color: var(--green);
   border-color: currentColor;
 }
@@ -433,6 +469,18 @@ h1 span {
     text-shadow: 0 0 14px #f80;
   }
 }
+[data-phase='won'] #reactor {
+  opacity: .24;
+  transition: opacity .55s ease-out;
+}
+[data-phase='won'] #result {
+  background: linear-gradient(transparent, #030810f5 24%, #030810f5 76%, transparent);
+}
+:is([data-phase='idle'], [data-phase='won'], [data-phase='over']) #notice {
+  color: #a4d6ce;
+  font-size: clamp(9px, 1.65vh, 16px);
+  letter-spacing: .09em;
+}
 #result {
   top: 26%;
   padding: 7vh 0;
@@ -565,7 +613,7 @@ dialog b {
     font-size: min(3.88vw, 2.45vh);
     gap: 0.3em;
   }
-  #progress span {
+  #progress button {
     width: 2.15em;
   }
   #intro,
@@ -683,7 +731,7 @@ dialog b {
     inset-inline: max(3%, env(safe-area-inset-left)) max(3%, env(safe-area-inset-right));
   }
   #progress {
-    font-size: min(2.7vh, 1.5vw);
+    font-size: min(3vh, 1.65vw);
   }
   #deck {
     bottom: max(5%, env(safe-area-inset-bottom));
@@ -710,6 +758,17 @@ dialog b {
   }
   #hint {
     font-size: 0.77em;
+  }
+}
+@media (max-width: 440px) {
+  #practice-controls {
+    font-size: clamp(10px, 3.2vw, 13px);
+  }
+  [data-practice] nav button {
+    width: 11vw;
+    height: 11vw;
+    max-width: 44px;
+    max-height: 44px;
   }
 }
 @media (max-width: 400px), (max-height: 490px) {

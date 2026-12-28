@@ -80,7 +80,7 @@ export class Hud {
   last = ''
   constructor() {
     byId('progress').innerHTML = stages
-      .map((d) => `<span title="${d.name}"><small>${d.product[0]}</small>${d.symbol}</span>`)
+      .map((d, i) => `<button disabled value="${i}"><small>${d.product[0]}</small>${d.symbol}</button>`)
       .join('')
   }
   prefs(stats: Stats) {
@@ -106,17 +106,25 @@ export class Hud {
   draw(e: Engine, s: Stats, decayStep: number) {
     const daughter = e.phase === 'fusion' && decayProducts[decayStep - 1]
     const approaching = e.phase === 'fusion' && e.sceneAge < impactTime(e.stage)
-    const key = e.phase + e.stage + approaching + decayStep
+    const key = [e.phase, e.stage, approaching, decayStep, e.practice, s.bestElement].join('/')
     if (this.last !== key) {
       this.last = key
       const p = e.phase,
         done = e.final
       document.body.dataset.phase = p
+      document.body.toggleAttribute('data-practice', e.practice)
+      byId('record').hidden = e.practice
+      byId('practice-controls').hidden = !e.practice
+      byId('watch').toggleAttribute('disabled', p === 'fusion' || p === 'failure')
+      const resetLabel = e.practice ? 'Restart practice' : 'Restart run'
+      byId('reset').title = resetLabel
+      byId('reset').setAttribute('aria-label', resetLabel)
       byId('intro').hidden = p !== 'idle'
       byId('reaction').hidden = p === 'idle' || done
       byId('result').hidden = !done
       byId('best').textContent = element(s.bestElement)
-      byId('stage').textContent = (e.stage + 1).toString().padStart(2, '0') + ' / 10   ·   ' + e.data.name
+      const position = e.practice ? 'Practice' : (e.stage + 1).toString().padStart(2, '0') + ' / 10'
+      byId('stage').textContent = position + '   ·   ' + e.data.name
       byId('formula').textContent = e.data.reaction
       byId('formula').classList.toggle('long', e.data.reaction.length > 23)
       const era = byId('era')
@@ -124,8 +132,13 @@ export class Hud {
       era.textContent = daughter
         ? `α DECAY ${decayStep}/${decayProducts.length} · ${daughter.label}`
         : e.data.era
-      Array.from(byId('progress').children).forEach((el, i) => {
-        el.className = i < e.reached ? 'complete' : i === e.stage ? 'current' : ''
+      byId('progress').querySelectorAll('button').forEach((tile, i) => {
+        const unlocked = i < s.bestElement
+        tile.disabled = !e.canChoose || !unlocked
+        tile.title = !e.canChoose ? stages[i].name : unlocked ? 'Practice ' + stages[i].name : stages[i].name + ' locked'
+        tile.setAttribute('aria-label', tile.title)
+        tile.className = i === e.stage && (e.practice || (!e.canChoose && i >= e.reached))
+          ? 'current' : i < e.reached ? 'complete' : ''
       })
       const [label, instruction] = {
         idle: ['Start', ''],
@@ -135,21 +148,29 @@ export class Hud {
         rescue: ['Stabilize!', 'One rescue sweep'],
         failure: ['Failed', faults[e.fault]],
         fusion: approaching ? ['Fusing', 'Synthesizing ' + e.data.name] : ['Fused', e.data.name + ' synthesized'],
-        over: ['Retry', ''],
-        won: ['Replay', ''],
+        over: [e.practice ? 'Again' : 'Retry', ''],
+        won: [e.practice ? 'Again' : 'Replay', ''],
       }[p]
       const trigger = byId('trigger')
-      const retryLabel = p === 'over' ? 'Retry from ' + stages[e.retryStage].name : ''
+      const retryLabel = !e.practice && p === 'over' ? 'Retry from ' + stages[e.retryStage].name : ''
       trigger.toggleAttribute('disabled', p === 'failure' || p === 'load' || p === 'fusion')
       trigger.textContent = label
       trigger.setAttribute('aria-label', p === 'energy' || p === 'field' ? instruction : retryLabel || label)
       trigger.className = label.length > 6 ? 'small' : ''
       byId('hint').hidden = trigger.hasAttribute('disabled')
-      byId('resonance').hidden = p !== 'field' || !e.locks[0]?.perfect
+      const resonance = byId('resonance')
+      resonance.hidden = !e.doubleResonance && (p !== 'field' || !e.locks[0]?.perfect)
+      resonance.textContent = e.doubleResonance ? 'Double resonance' : 'Resonance!'
       byId('energy-miss').hidden = p !== 'field' || e.locks[0]?.hit !== false
-      byId('instruction').textContent = instruction
-      byId('notice').hidden = !instruction
-      if (done) {
+      const invite = !e.practice && e.canChoose && s.bestElement > 0
+      byId('instruction').textContent = invite ? 'Select an element to practice' : instruction
+      byId('notice').hidden = !instruction && !invite
+      if (done && e.practice) {
+        byId('cause').textContent = 'Practice · ' + e.data.name
+        byId('outcome').textContent = p === 'won' ? 'Reaction complete' : faults[e.fault]
+        byId('summary').innerHTML = ''
+        byId('retry-stage').textContent = ''
+      } else if (done) {
         byId('cause').textContent = p === 'won' ? 'Element 118 synthesized' : faults[e.fault]
         byId('outcome').textContent = p === 'won' ? 'Run complete' : 'Containment lost'
         byId('retry-stage').textContent = retryLabel
@@ -157,7 +178,7 @@ export class Hud {
           row('Reached', element(e.reached)) +
           row('Best', element(s.bestElement)) +
           row('Time', time(e.elapsed)) +
-          row('Resonances', e.resonances)
+          row('Resonances', e.resonances + ' / ' + stages.length * 2)
       }
       this.dials.forEach((d) => d.target(e))
     }

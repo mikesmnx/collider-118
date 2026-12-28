@@ -27,7 +27,33 @@ export class Engine {
   reached = 0
   elapsed = 0
   age = 0
-  resonances = 0
+  private goldLocks = new Set<number>()
+  private practiceStage: number | null = null
+  get resonances() {
+    return this.goldLocks.size
+  }
+  get doubleResonance() {
+    return this.phase === 'fusion' && this.locks.every(lock => lock?.perfect && lock.sweep === this.data.sweep)
+  }
+  get practice() {
+    return this.practiceStage !== null
+  }
+  get canChoose() {
+    return this.practice || this.phase === 'idle' || this.final
+  }
+  // Each selection gets its own engine. The campaign stays exactly where it was.
+  practiceElement(stage: number, unlocked: number) {
+    if (!this.canChoose || !stages[stage] || stage >= unlocked) return null
+    const session = new Engine()
+    session.practiceStage = stage
+    session.restart()
+    return session
+  }
+  watch() {
+    if (!this.practice || this.phase === 'fusion' || this.phase === 'failure') return
+    this.locks = [null, null]
+    this.enter('fusion')
+  }
   retry: Index = 0
   fault: Fault = 'quench'
   locks: [Reading | null, Reading | null] = [null, null]
@@ -81,7 +107,9 @@ export class Engine {
     this.enter('load')
   }
   restart() {
-    this.stage = this.reached = this.elapsed = this.resonances = 0
+    this.stage = this.practiceStage ?? 0
+    this.reached = this.elapsed = 0
+    this.goldLocks.clear()
     this.load()
   }
   private fail(i: Index) {
@@ -89,10 +117,14 @@ export class Engine {
     this.enter('failure')
   }
   private ignite() {
-    this.reached = this.stage + 1
+    if (!this.practice) this.reached = this.stage + 1
     this.enter('fusion')
   }
   press() {
+    if (this.practice && this.final) {
+      this.restart()
+      return
+    }
     if (this.phase === 'over') {
       // Roll back current progress once, keeping the run clock and resonances.
       this.stage = this.reached = this.retryStage
@@ -107,7 +139,7 @@ export class Engine {
     if (i === null) return
     const reading = measure(this.age, this.sweep, this.data.targets[i], this.data.width)
     this.locks[i] = reading
-    if (reading.perfect) this.resonances++
+    if (reading.perfect && !this.practice) this.goldLocks.add(2 * this.stage + i)
     if (this.phase === 'energy') {
       this.enter('field')
       return
@@ -135,8 +167,8 @@ export class Engine {
       const played = segment * this.playbackRate
       sceneDelta += played
       this.age += segment
-      if (this.active !== null || this.phase === 'load' || (this.phase === 'fusion' && this.reached < 10))
-        this.elapsed += played
+      const timed = this.active !== null || this.phase === 'load' || (this.phase === 'fusion' && this.reached < stages.length)
+      if (!this.practice && timed) this.elapsed += played
       dt -= segment
       if (this.age < this.duration) break
       switch (this.phase) {
@@ -144,7 +176,7 @@ export class Engine {
           this.enter('energy')
           break
         case 'fusion':
-          if (this.reached === 10) this.enter('won')
+          if (this.practice || this.reached === stages.length) this.enter('won')
           else {
             this.stage++
             this.load()
