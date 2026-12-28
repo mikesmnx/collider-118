@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-const read = (name) => readFileSync('dist/' + name, 'utf8')
+// Normalize before encoding so the embedded favicon is identical across checkouts.
+const read = (name) => readFileSync('dist/' + name, 'utf8').replaceAll('\r\n', '\n')
 const html = read('index.html')
   .replace('<head>', '<head><!--' + read('three-LICENSE.txt') + '-->')
   .replace(
