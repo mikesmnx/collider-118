@@ -1,5 +1,6 @@
 import { stages } from './elements'
 import { hitWindow, pulse, type Engine, type Index } from './engine'
+import { impactTime } from './event'
 import type { Stats } from './stats'
 export const byId = (id: string) => document.getElementById(id)!
 const rad = Math.PI / 180
@@ -9,24 +10,21 @@ function point(a: number, r: number) {
 function arc(a: number, b: number, r: number) {
   return 'M' + point(a, r) + ' A' + r + ' ' + r + ' 0 0 1 ' + point(b, r)
 }
-const icons = [
-  '<path fill="currentColor" d="M13 1L3 14h7l-1 9 12-14h-8l2-8z"/>',
-  '<path d="M4 4v9a8 8 0 0 0 16 0V4h-5v9a3 3 0 0 1-6 0V4zM4 8h5m6 0h5"/>',
-]
 const markup = (i: Index) => `<svg viewBox="0 0 240 158">
- <path d="${arc(0, 180, 111)}" stroke="#304762" stroke-width="1"/>
- <path d="${arc(0, 180, 94)}" stroke="#192e44" stroke-width="10"/>
- <path d="${arc(0, 180, 94)}" stroke="var(--accent)" stroke-opacity=".48" stroke-width="2"/>
- <path class="fill" stroke="var(--accent)" stroke-width="8"/>
- ${Array.from({ length: 61 }, (_, j) => `<path d="M${point(j * 3, 108)} L${point(j * 3, j % 5 ? 104 : 99)}" stroke="${j % 5 ? '#7594af' : '#e0f6ff'}" stroke-width="${j % 5 ? 1 : 1.75}"/>`).join('')}
- <path class="zone" stroke="#46ff9a" stroke-width="11"/>
- <path class="tick" stroke="#ffdb4a" stroke-width="3"/>
+ <path class="rim" d="${arc(0, 180, 111)}" stroke="currentColor" stroke-opacity=".42" stroke-width=".75"/>
+ <path d="${arc(0, 180, 94)}" stroke="#71808b" stroke-width="2"/>
+ <path class="fill" stroke="currentColor" stroke-width="2"/>
+ ${Array.from({ length: 61 }, (_, j) =>
+  `<path d="M${point(j * 3, 108)} L${point(j * 3, j % 5 ? 105 : 99)}" stroke="currentColor" stroke-opacity="${j % 5 ? 0.62 : 1}" stroke-width="${j % 5 ? 0.85 : 1.4}"/>`
+ ).join('')}
+ <path class="zone" stroke="var(--green)" stroke-width="7"/>
+ <path class="tick" stroke="#ffda74" stroke-width="2"/>
  <g class="needle">
-  <path d="M8 115L26 110L26 120Z" fill="#fff"/><path d="M25 115L51 115" stroke="#fff" stroke-width="3"/>
+  <path d="M4 115L15 111L15 119Z" fill="white"/><path d="M12 115L35 115" stroke="white" stroke-width="2"/>
  </g>
- <g transform="translate(109,49) scale(.93)" color="var(--accent)" stroke="currentColor" stroke-width="2">${icons[i]}</g>
- <text x="120" y="99" class="number"></text>
- <text x="120" y="137" class="label">${i ? 'CONFINEMENT' : 'ENERGY'}</text>
+ <text x="120" y="70" class="number"></text>
+ <text x="120" y="93" class="unit"></text>
+ <text x="120" y="135" class="label">${i ? 'CONFINEMENT' : 'ENERGY'}</text>
 </svg>`
 const time = (ms: number) => (ms / 1000).toFixed(2) + ' s'
 const element = (n: number) => stages[n - 1]?.symbol ?? '—'
@@ -46,6 +44,7 @@ class Dial {
     this.fill = this.el.querySelector('.fill')!
   }
   target(e: Engine) {
+    this.el.querySelector('.unit')!.textContent = e.data.scale[this.index ? 3 : 1]
     const c = e.data.targets[this.index]
     const lock = e.locks[this.index]
     const sweep = lock?.sweep ?? e.sweep
@@ -67,11 +66,11 @@ class Dial {
   draw(e: Engine) {
     const i = this.index,
       angle = e.angle(i),
-      [a, u, b, v] = e.data.scale
+      [a, , b] = e.data.scale
     const tremor = e.stage >= 7 && e.active === i ? 0.56 * Math.sin(e.age * 0.082) : 0
     this.needle.setAttribute('transform', 'translate(0 ' + tremor + ') rotate(' + angle + ' 120 115)')
     this.fill.setAttribute('d', arc(0, Math.max(0.001, angle), 94))
-    const n = ((angle / 180) * (i ? b : a)).toFixed(1) + ' ' + (i ? v : u)
+    const n = ((angle / 180) * (i ? b : a)).toFixed(1)
     if (this.num.textContent !== n) this.num.textContent = n
   }
 }
@@ -105,7 +104,8 @@ export class Hud {
     this.dialog.showModal()
   }
   draw(e: Engine, s: Stats) {
-    const key = e.phase + e.stage
+    const approaching = e.phase === 'fusion' && e.sceneAge < impactTime(e.stage)
+    const key = e.phase + e.stage + approaching
     if (this.last !== key) {
       this.last = key
       const p = e.phase,
@@ -129,18 +129,19 @@ export class Hud {
         field: ['Lock', 'Lock confinement'],
         rescue: ['Stabilize!', 'One rescue sweep'],
         failure: ['Failed', faults[e.fault]],
-        fusion: ['Fused', e.data.name + ' synthesized'],
+        fusion: approaching ? ['Fusing', 'Synthesizing ' + e.data.name] : ['Fused', e.data.name + ' synthesized'],
         over: ['Retry', ''],
         won: ['Replay', ''],
       }[p]
       const trigger = byId('trigger')
       const retryLabel = p === 'over' ? 'Retry from ' + stages[e.retryStage].name : ''
-      trigger.toggleAttribute('disabled', p === 'failure')
+      trigger.toggleAttribute('disabled', p === 'failure' || p === 'load' || p === 'fusion')
       trigger.textContent = label
       trigger.setAttribute('aria-label', p === 'energy' || p === 'field' ? instruction : retryLabel || label)
       trigger.className = label.length > 6 ? 'small' : ''
-      byId('hint').hidden = p === 'failure'
+      byId('hint').hidden = trigger.hasAttribute('disabled')
       byId('resonance').hidden = p !== 'field' || !e.locks[0]?.perfect
+      byId('energy-miss').hidden = p !== 'field' || e.locks[0]?.hit !== false
       byId('instruction').textContent = instruction
       byId('notice').hidden = !instruction
       if (done) {

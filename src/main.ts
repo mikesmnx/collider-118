@@ -3,6 +3,8 @@ import './styles.css'
 import { Engine } from './engine'
 import { Chamber } from './chamber'
 import { Particles } from './particles'
+import { EventLight, smooth } from './event'
+import { Effects } from './shaders/effects'
 import { Hud, byId } from './hud'
 import { readStats, savePreference, saveRecords } from './stats'
 import { AudioRig } from './audio'
@@ -12,7 +14,7 @@ const e = new Engine(),
   stats = readStats(),
   audio = new AudioRig()
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(45, 1, 0.1, 60)
+  camera = new T.PerspectiveCamera(42, 1, 0.1, 60)
 const canvas = byId('reactor') as HTMLCanvasElement
 const context = canvas.getContext('webgl2', {
   alpha: false,
@@ -32,11 +34,20 @@ const renderer = new T.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
 })
-renderer.setClearColor(0x020712)
+renderer.setClearColor(0x05080d)
 renderer.toneMapping = T.ACESFilmicToneMapping
 const chamber = new Chamber(scene),
-  particles = new Particles(scene)
+  particles = new Particles(scene),
+  effects = new Effects(scene),
+  event = new EventLight()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+let renderScale = 1,
+  frameCount = 0,
+  measuredMs = 0
 let distance = 12,
+  lockedAt = -Infinity,
+  releasePush = 0,
+  parallax = 1,
   clock = 0,
   stamp = performance.now(),
   paused = false,
@@ -46,17 +57,23 @@ function resize() {
     h = innerHeight,
     a = w / h
   camera.aspect = a
-  distance = Math.max(12, 6.8 / a)
-  camera.setViewOffset(w, h, 0, h * (a <= 0.75 ? 0.055 : 0.026), w, h)
-  renderer.setPixelRatio(
-    stats.high
-      ? Math.min(devicePixelRatio, 1.8, Math.sqrt(3000000 / (w * h)))
-      : Math.min(1, Math.sqrt(850000 / (w * h))),
-  )
+  distance = Math.max(11.6, 8.6 / a)
+  camera.setViewOffset(w, h, 0, h * (a <= 0.75 ? 0.062 : 0.026), w, h)
+  const ratio = stats.high
+    ? Math.min(devicePixelRatio, 1.8, Math.sqrt(3000000 / (w * h)))
+    : Math.min(1, Math.sqrt(850000 / (w * h)))
+  renderer.setPixelRatio(ratio * renderScale)
   renderer.setSize(w, h, false)
+  effects.resize(renderer.domElement.height, stats.high)
   chamber.extra.visible = particles.high = stats.high
 }
+function cameraPush() {
+  if (e.phase === 'failure' || e.phase === 'load') return releasePush * (1 - smooth(e.age / 400))
+  if (e.final || e.phase === 'idle' || e.phase === 'energy') return 0
+  return smooth((clock - lockedAt) / 0.35) * (1 - smooth(event.post / 880))
+}
 function transition() {
+  if (e.phase === 'field') lockedAt = clock
   if (stats.sound) audio.transition(e)
   if (e.phase === 'fusion') {
     stats.bestElement = Math.max(stats.bestElement, e.reached)
@@ -69,23 +86,45 @@ function tick(now: number) {
   const dt = Math.max(0, now - stamp)
   stamp = Math.max(now, stamp)
   if (paused) return
-  clock += dt / 1000
+  parallax *= e.phase === 'idle' ? 1 : Math.exp(-dt / 170)
   const p = e.phase
-  e.advance(dt)
+  clock += e.advance(dt) / 1000
   if (p !== e.phase) transition()
 }
 function draw() {
-  chamber.update(e, clock)
-  particles.update(e, clock)
-  camera.position.z =
-    distance -
-    (e.phase === 'field' || e.phase === 'rescue' || e.phase === 'fusion' ? 0.26 * Math.exp(-e.age / 100) : 0)
+  event.update(e, clock)
+  chamber.update(event)
+  particles.update(e, clock, event)
+  effects.update(e, clock, event, particles.flares)
+  const sway = reducedMotion.matches ? 0 : parallax
+  const yaw = 0.54 + sway * 0.045 * Math.sin(clock * 0.39)
+  const elevation = 0.32 + sway * 0.027 * Math.sin(clock * 0.48)
+  const push = cameraPush()
+  if (e.phase !== 'failure' && e.phase !== 'load') releasePush = push
+  const recoil = event.post < 0 ? 0 : Math.sin(event.post / 58) * Math.exp(-event.post / 127)
+  const d = distance * (reducedMotion.matches ? 1 : 1 - 0.085 * push + 0.044 * recoil)
+  camera.position.setFromSphericalCoords(d, Math.PI / 2 - elevation, yaw)
+  camera.lookAt(0, 0, 0)
   renderer.render(scene, camera)
   hud.draw(e, stats)
   if (stats.sound) audio.update(e)
 }
+// If sustained GPU load threatens the short late-stage windows, reduce
+// only the 3D buffer, between sweeps. SVG gauges stay at full resolution.
+function sampleFrame(dt: number) {
+  if (renderScale <= 0.7 || dt <= 0 || dt > 120 || e.phase === 'fusion') return
+  measuredMs += dt
+  frameCount++
+  if (frameCount < 40 || e.active !== null) return
+  if (measuredMs / frameCount > 32) {
+    renderScale = Math.max(0.7, renderScale * 0.82)
+    resize()
+  }
+  measuredMs = frameCount = 0
+}
 function frame(now: number) {
   if (!paused) {
+    sampleFrame(now - stamp)
     tick(now)
     draw()
   }
@@ -101,6 +140,12 @@ function press(restart = false) {
     old = e.resonances
   if (restart) e.restart()
   else e.press()
+  if (!restart && p !== e.phase && !reducedMotion.matches) {
+    byId('trigger').animate(
+      [{ transform: 'translateY(.12em) scale(.94)', boxShadow: 'none' }, {}],
+      { duration: 165, easing: 'ease-out' },
+    )
+  }
   if (!restart && i !== null) {
     const perfect = e.resonances > old
     if (perfect) saveRecords(stats, true)
@@ -151,6 +196,8 @@ byId('reset').onclick = () => {
 }
 byId('quality').onclick = () => {
   stats.high = !stats.high
+  renderScale = 1
+  measuredMs = frameCount = 0
   savePreference(stats, 'high')
   resize()
   hud.prefs(stats)

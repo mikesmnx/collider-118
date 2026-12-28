@@ -141,6 +141,23 @@ test('grace is measured in time in both directions for every target', () => {
       assert.equal(read(timeAt(center, s.sweep)).perfect, true)
     }
 })
+test('half-speed reactions preserve run times and return to normal speed across a frame boundary', () => {
+  for (const [stage, duration] of [[0, 3300], [2, 3900], [9, 6600]]) {
+    const e = playTo(stage)
+    hit(e)
+    hit(e)
+    const before = e.elapsed
+    assert.equal(e.duration, duration)
+    assert.equal(e.advance(duration - 20), duration / 2 - 10)
+    assert.equal(e.sceneAge, duration / 2 - 10)
+    assert.equal(e.phase, 'fusion')
+    assert.equal(e.advance(50), 40)
+    assert.equal(e.phase, stage === 9 ? 'won' : 'load')
+    assert.equal(e.age, 30)
+    assert.equal(e.sceneAge, 30)
+    assert.ok(Math.abs(e.elapsed - before - (stage === 9 ? 0 : duration / 2 + 30)) < 1e-6)
+  }
+})
 test('perfect ten-stage run ends at Og and replay starts with H', () => {
   const e = start()
   for (let i = 0; i < 10; i++) {

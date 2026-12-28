@@ -4,6 +4,8 @@ export type Fault = 'repulsion' | 'shatter' | 'quench'
 export type Reading = { angle: number; sweep: number; hit: boolean; perfect: boolean }
 export type Index = 0 | 1
 export const GRACE = 18
+export const FUSION_RATE = 0.5
+export const fusionDuration = (stage: number) => (stage === 9 ? 3300 : stage === 2 ? 1950 : 1650) / FUSION_RATE
 export const pulse = (t: number, sweep: number) => 90 * (1 - Math.cos((t * Math.PI) / sweep))
 // Use the same time boundaries for scoring and the visible green arc.
 export function hitWindow(sweep: number, center: number, width: number) {
@@ -47,12 +49,18 @@ export class Engine {
   get sweep() {
     return this.data.sweep * (this.phase === 'rescue' ? 1.15 : 1)
   }
+  get playbackRate() {
+    return this.phase === 'fusion' ? FUSION_RATE : 1
+  }
+  get sceneAge() {
+    return this.age * this.playbackRate
+  }
   get duration() {
     switch (this.phase) {
       case 'load':
         return 800
       case 'fusion':
-        return this.stage === 9 ? 3300 : this.stage === 2 ? 1950 : 1650
+        return fusionDuration(this.stage)
       case 'rescue':
         return this.sweep
       case 'failure':
@@ -118,14 +126,19 @@ export class Engine {
       this.enter('rescue')
     }
   }
+  // Scale only the fusion portion of a frame, including frames crossing into
+  // loading. The run clock counts the original duration for comparable records.
   advance(dt: number) {
+    let sceneDelta = 0
     while (dt > 0) {
       const segment = Math.min(dt, this.duration - this.age)
+      const played = segment * this.playbackRate
+      sceneDelta += played
       this.age += segment
       if (this.active !== null || this.phase === 'load' || (this.phase === 'fusion' && this.reached < 10))
-        this.elapsed += segment
+        this.elapsed += played
       dt -= segment
-      if (this.age < this.duration) return
+      if (this.age < this.duration) break
       switch (this.phase) {
         case 'load':
           this.enter('energy')
@@ -145,6 +158,7 @@ export class Engine {
           break
       }
     }
+    return sceneDelta
   }
   angle(i: Index) {
     return this.locks[i]?.angle ?? (this.active === i ? pulse(this.age, this.sweep) : 0)

@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { stages } from '../src/elements.ts'
-import { hitWindow, pulse } from '../src/engine.ts'
+import { fusionDuration, hitWindow, pulse } from '../src/engine.ts'
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const offline = new URL('../Collider-118.html', import.meta.url).href
 
@@ -10,20 +10,28 @@ async function checkDeck(page, instruction, perfect = false) {
     const rect = selector => document.querySelector(selector).getBoundingClientRect()
     const prompt = rect('#instruction'), hub = rect('.hub'), hint = rect('#hint')
     const resonance = rect('#resonance')
+    const warning = rect('#energy-miss')
     return {
       viewport: innerWidth + '×' + innerHeight,
       instruction: document.querySelector('#instruction').textContent,
       promptVisible: prompt.height > 0 && prompt.top > 0 && prompt.bottom + 4 <= hub.top,
       hintVisible: hint.height > 0 && hint.top > hub.bottom && hint.bottom <= innerHeight,
       resonance: resonance.height > 0 && resonance.bottom <= prompt.top + 1,
+      phase: document.body.dataset.phase,
+      hintHidden: document.querySelector('#hint').hidden,
+      missed: !!document.querySelector('[data-phase="field"] #energy.miss'),
+      warning: warning.height > 0 && warning.bottom <= prompt.top + 1,
       enabled: !document.querySelector('#trigger').disabled,
     }
   })
   assert.equal(layout.instruction, instruction)
   assert.ok(layout.promptVisible, instruction + ' obscured at ' + layout.viewport)
-  assert.ok(layout.hintVisible, 'Input hint clipped at ' + layout.viewport)
+  const waiting = ['load', 'fusion'].includes(layout.phase)
+  assert.equal(layout.hintHidden, waiting)
+  if (!waiting) assert.ok(layout.hintVisible, 'Input hint clipped at ' + layout.viewport)
   assert.equal(layout.resonance, perfect, 'Resonance at ' + layout.viewport)
-  assert.ok(layout.enabled)
+  assert.equal(layout.warning, layout.missed, 'Energy warning at ' + layout.viewport)
+  assert.equal(layout.enabled, !waiting)
 }
 
 async function checkPhone() {
@@ -130,6 +138,7 @@ try {
   const checkFailure = async cause => {
     assert.equal(await page.textContent('#instruction'), cause)
     assert.equal(await page.textContent('#trigger'), 'Failed')
+    assert.ok(await page.isHidden('#energy-miss'))
     assert.ok(await page.isDisabled('#trigger'))
     assert.ok(await page.isHidden('#hint'))
     const box = await page.locator('#trigger').boundingBox()
@@ -140,6 +149,11 @@ try {
   assert.deepEqual(errors, [])
   await step(0, 'idle')
   await tap()
+  await step(0, 'load')
+  assert.ok(await page.isDisabled('#trigger'))
+  assert.ok(await page.isHidden('#hint'))
+  await key()
+  await step(0, 'load')
   await step(800, 'energy')
   for (const [width, height] of [[959, 800], [960, 800], [961, 800], [960, 820], [1024, 900], [1280, 720]]) {
     await page.setViewportSize({ width, height })
@@ -147,7 +161,10 @@ try {
   }
   await key()
   await step(1, 'field')
+  assert.ok(await page.isVisible('#energy-miss'))
   await checkDeck(page, 'Lock confinement')
+  await step(stages[0].sweep * 2, 'field')
+  assert.ok(await page.isVisible('#energy-miss'))
   await page.keyboard.press('Enter')
   await step(360, 'failure')
   await checkFailure('Coulomb repulsion')
@@ -181,8 +198,11 @@ try {
   await step(800, 'energy')
   await click('help')
   await step(9000, 'energy')
-  await click('resume')
-  await page.waitForTimeout(100)
+  // The dialog's close handler resumes the game on a later browser task.
+  await page.evaluate(() => new Promise(resolve => {
+    document.querySelector('dialog').addEventListener('close', () => resolve(), { once: true })
+    document.getElementById('resume').click()
+  }))
   await step(center(stages[0], 0), 'energy')
   await key()
   await checkDeck(page, 'Lock confinement', true)
@@ -215,14 +235,15 @@ try {
       await page.setViewportSize({ width: 320, height: 568 })
       await capture('gold-retry-phone')
       await tap()
-      for (const stage of [stages[4], stages[5]]) {
+      for (const index of [4, 5]) {
+        const stage = stages[index]
         await step(800, 'energy')
         assert.match(await page.textContent('#stage'), new RegExp(stage.name))
         await step(center(stage, 0), 'energy')
         await tap()
         await step(center(stage, 1), 'field')
         await tap()
-        await step(1650, 'load')
+        await step(fusionDuration(index), 'load')
       }
       await page.setViewportSize({ width: 1280, height: 720 })
       await step(800, 'energy')
@@ -239,16 +260,21 @@ try {
     await lock()
     // At Og we deliberately missed Energy to exercise the slower rescue arc.
     if (i === 9) {
+      assert.ok(await page.isHidden('#energy-miss'))
       await checkArc(page, s, 0, s.sweep * 1.15)
       await step(center(s, 0) * 1.15, 'rescue')
       await lock()
     }
-    await step(290, 'fusion')
+    const impact = i === 2 ? 1420 : i === 9 ? 1720 : 840
+    await step(impact - 1, 'fusion')
+    await checkDeck(page, 'Synthesizing ' + s.name)
+    await step(1, 'fusion')
     await checkDeck(page, s.name + ' synthesized')
-    await step(750, 'fusion')
-    if (i === 4 || i === 9) await capture('fusion' + i)
-    if (i === 9) await step(1500, 'fusion')
-    await step((i === 9 ? 3300 - 1500 : i === 2 ? 1950 : 1650) - 1040, i === 9 ? 'won' : 'load')
+    await step(700, 'fusion')
+    if (i === 2 || i === 4 || i === 9) await capture('fusion' + i)
+    const decay = i === 9 ? 2360 : 0
+    if (decay) await step(decay, 'fusion')
+    await step(fusionDuration(i) - impact - 700 - decay, i === 9 ? 'won' : 'load')
   }
   await capture('won')
   assert.equal(await page.textContent('#retry-stage'), '')

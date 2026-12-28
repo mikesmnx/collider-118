@@ -1,4 +1,5 @@
-import type { Engine } from './engine'
+import { FUSION_RATE, type Engine } from './engine'
+import { impactTime } from './event'
 
 export class AudioRig {
   private ctx?: AudioContext
@@ -65,8 +66,8 @@ export class AudioRig {
     if (e.phase === 'load') this.note(78, 294, 0.2, 0.52)
     if (e.phase === 'fusion') {
       const pitch = 146.83 * 2 ** (e.stage / 12)
-      this.note(70, 360, 0.32, 0.4)
-      const delay = e.stage === 2 ? 0.71 : e.stage === 9 ? 0.86 : 0.42
+      const delay = impactTime(e.stage) / (1000 * FUSION_RATE)
+      this.note(70, 360, 0.32, delay)
       for (const ratio of [1, 1.5, 2, 2.5]) this.note(pitch * ratio, pitch * ratio, 0.2, 1.32, delay)
       this.note(158, 32, 0.8, 0.83, delay)
     }

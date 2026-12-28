@@ -6,9 +6,15 @@ A one-button timing game built with strict TypeScript, Vite, Three.js, GLSL, SVG
 
 Download [Collider-118.html](./Collider-118.html) and open the saved file in a WebGL 2 browser, or use the local servers below. The standalone game works offline.
 
-Start with Space, Enter or the orange button. Lock the left needle in green, then do the same on the right. Gold center hits count as resonances. The question mark opens instructions and records, and pauses the game.
+Start with Space, Enter or the Start button. Lock the left needle in green, then do the same on the right. Gold center hits count as resonances. The question mark opens instructions and records, and pauses the game.
 
 Miss one gauge and you get one rescue sweep. Miss both or fail the rescue and Retry takes you two stages back, with Hydrogen as the earliest stage. For example, a failed Gold reaction sends you back to Silicon. Your time and resonances carry over. Restart and Replay after victory begin a fresh run at Hydrogen.
+
+## Visual references
+
+The angled cutaway draws on the [layered CMS detector](https://cms.cern/about/detector) and [ATLAS magnet system](https://atlas.cern/discover/detector/magnet-system/). In the spirit of [ATLAS event displays](https://atlas.cern/Updates/Briefing/Tri-Boson-Production), charged tracks curl in opposite directions and straight photon and neutron paths end in amber and blue sensor clusters. A sampled cloud around the nucleus borrows the lobes and nodal planes of [orbital density plots](https://www.chm.davidson.edu/vce/AtomicOrbitals/AtomicOrbitals-Visualization.html). The geometry, particles and lighting are generated locally. The event displays are illustrative.
+
+The reduced-motion preference keeps the camera still. On slower devices the game can reduce the 3D resolution between sweeps while keeping the gauges at screen resolution. The graphics button switches between High and Low detail.
 
 ## Develop
 
@@ -47,6 +53,6 @@ Track tasks and playtest findings in [GitHub Issues](https://github.com/mikesmnx
 
 Stage data lives in src/elements.ts. Targets and widths are degrees across the semicircle. Sweep time is the duration of a one-way pass in milliseconds. Each rescue takes one pass at 1.15 times the stage duration. The green arc shows the full accepted time window, including 18 ms of grace at each boundary in either direction. A resonance requires a hit within 3 degrees of center or a quarter of the base target width, whichever is smaller.
 
-The run clock starts with the first load and stops at the winning lock. Failure animations, waiting for Retry, hidden tabs and the help dialog pause the clock. Best element means the furthest element synthesized successfully. Sound and graphics preferences are stored separately from records. Browser storage is optional and may be isolated for local files.
+The run clock starts with the first load and stops at the winning lock. Successful reactions play at half speed. Each counts its original duration toward the run time so existing records stay comparable. Failure animations, waiting for Retry, hidden tabs and the help dialog pause the clock. Best element means the furthest element synthesized successfully. Sound and graphics preferences are stored separately from records. Browser storage is optional and may be isolated for local files.
 
 This is an arcade model. Gauge values, reaction paths, colors, distances and decay timing are stylized. Heavy-element capture chains are compressed into one stage each. Graphics Low reduces the pixel budget, sphere detail, casing detail and particle count.
